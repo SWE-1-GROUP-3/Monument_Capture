@@ -84,10 +84,12 @@ select is((select status::text from public.captures where id = '00000000-0000-00
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
 set local role authenticated;
 create temp table a2 as select public.decide_capture('00000000-0000-0000-0000-00000000c002', 'approved') as r;
-select is((select r ->> 'code' from a2), 'already_held', 'approving a second capture of a held monument is refused');
-select is((select r ->> 'holder_name' from a2), 'Player One', '...naming the holder');
-select is(public.decide_capture('00000000-0000-0000-0000-00000000c002', 'rejected', 'Already held') ->> 'ok', 'true',
-  '...and it can be rejected instead');
+-- Approving c001 already rejected the competing capture c002 (system decision;
+-- see 10_competing_captures for the details).
+select is((select r ->> 'code' from a2), 'already_decided', 'a competing capture is already decided once another is approved');
+select is((select r ->> 'status' from a2), 'rejected', '...because it was rejected automatically');
+select is(public.decide_capture('00000000-0000-0000-0000-00000000c002', 'rejected', 'Already held') ->> 'code', 'already_decided',
+  '...and a moderator cannot decide it again');
 select is(public.decide_capture('00000000-0000-0000-0000-00000000c001', 'rejected', 'Changed my mind') ->> 'code', 'already_decided',
   'a decision is final');
 reset role;
@@ -121,7 +123,7 @@ select is(public.decide_capture('00000000-0000-0000-0000-00000000c004', 'approve
 -- The moderator's queue now holds no pending captures, only their own recent decisions.
 select is((select count(*)::int from jsonb_array_elements(public.get_game_state() -> 'review_queue') x where x ->> 'status' = 'pending'), 0,
   'the queue is empty of pending work');
-select ok((select count(*)::int from jsonb_array_elements(public.get_game_state() -> 'review_queue') x where x -> 'review' ->> 'moderator_id' = '00000000-0000-0000-0000-0000000000d1') >= 4,
+select ok((select count(*)::int from jsonb_array_elements(public.get_game_state() -> 'review_queue') x where x -> 'review' ->> 'moderator_id' = '00000000-0000-0000-0000-0000000000d1') >= 3,
   'and lists the moderator''s own recent decisions');
 reset role;
 
