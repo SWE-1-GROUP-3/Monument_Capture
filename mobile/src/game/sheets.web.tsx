@@ -369,7 +369,9 @@ export function ActivitySheet({ user, now, onOpenMonument }: { user: User; now: 
                 ? review?.releasedAt
                   ? { ic: "🔓", bg: "#fff4d6", line: `Approved · hold ended early by a moderator: ${review.releaseReason ?? ""}` }
                   : { ic: "✅", bg: "#e3f6ee", line: `Approved · ${formatDay(review?.reviewedAt ?? null, now)}` }
-                : { ic: "❌", bg: "#fde8e8", line: `Rejected · ${review?.reason || "no reason given"}` };
+                : review?.bySystem
+                  ? { ic: "🤖", bg: "#fde8e8", line: `Rejected automatically · ${review.reason}` }
+                  : { ic: "❌", bg: "#fde8e8", line: `Rejected · ${review?.reason || "no reason given"}` };
             return (
               <li key={capture.id}>
                 <div className="ic" style={{ background: s.bg }}>{s.ic}</div>

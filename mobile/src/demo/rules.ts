@@ -240,6 +240,9 @@ export function reviewCapture(
   }
 
   if (input.decision === "approved") {
+    if (findMonument(state, capture.monumentId)?.active === false) {
+      throw new RuleError("This monument has been deactivated, so the capture can't be approved. You can still reject it.");
+    }
     const hold = getHold(state, capture.monumentId, now);
     if (hold.status === "held") {
       throw new RuleError(
@@ -257,11 +260,38 @@ export function reviewCapture(
     reviewedAt: now,
     lockedUntil: input.decision === "approved" ? now + LOCK_DURATION_MS : null,
   };
-  return {
+  let next: DemoState = {
     ...updateCapture(state, capture.id, { status: input.decision }),
     reviews: [...state.reviews, review],
   };
+
+  // Approving one capture rejects every other pending capture of the monument
+  // (a system decision, like decide_capture() on the server).
+  if (input.decision === "approved") {
+    const competing = next.captures.filter(
+      (c) => c.monumentId === capture.monumentId && c.status === "pending" && c.id !== capture.id,
+    );
+    for (const c of competing) {
+      next = {
+        ...updateCapture(next, c.id, { status: "rejected" }),
+        reviews: [...next.reviews, {
+          id: newId("r"),
+          captureId: c.id,
+          moderatorId: "",
+          bySystem: true,
+          decision: "rejected",
+          reason: AUTO_REJECT_REASON,
+          reviewedAt: now,
+          lockedUntil: null,
+        }],
+      };
+    }
+  }
+  return next;
 }
+
+/** The reason recorded on a capture rejected because a competing one was approved. */
+export const AUTO_REJECT_REASON = "Another player's capture of this monument was approved first.";
 
 /**
  * A moderator ends the current hold on a monument now. The approval stays in

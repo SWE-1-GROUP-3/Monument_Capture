@@ -59,6 +59,9 @@ export default function ReviewScreen() {
         const review = reviewFor(state, capture.id);
         const hold = getHold(state, monument.id, now);
         const outside = capture.distanceMeters > monument.captureRadiusMeters;
+        const competing = state.captures.filter(
+          (c) => c.monumentId === monument.id && c.status === "pending" && c.id !== capture.id,
+        ).length;
 
         const decide = (decision: ReviewDecision) => {
           if (deciding) return;
@@ -99,7 +102,7 @@ export default function ReviewScreen() {
 
             {review ? (
               <Banner tone={review.decision === "approved" ? "success" : "danger"} title={review.decision === "approved" ? "Approved" : "Rejected"}>
-                {`${review.reason ? `“${review.reason}” · ` : ""}${formatTimeAgo(now - review.reviewedAt)} by ${findUser(state, review.moderatorId)?.name ?? "a moderator"}`}
+                {`${review.reason ? `“${review.reason}” · ` : ""}${formatTimeAgo(now - review.reviewedAt)} ${review.bySystem ? "automatically, because a competing capture was approved" : `by ${findUser(state, review.moderatorId)?.name ?? "a moderator"}`}`}
               </Banner>
             ) : (
               <>
@@ -108,8 +111,11 @@ export default function ReviewScreen() {
                     {`The lock has ${formatRemaining(hold.lockedUntil - now)} left, so approving will be refused. Reject it, or wait for the lock to expire.`}
                   </Banner>
                 ) : (
-                  <Banner tone="info">{`Approving locks ${monument.name} to ${player?.name ?? "this player"} for ${formatRemaining(lockDurationMs(state))}.`}</Banner>
+                  <Banner tone="info">{`Approving locks ${monument.name} to ${player?.name ?? "this player"} for ${formatRemaining(lockDurationMs(state))}.${competing > 0 ? ` ${competing} other pending ${competing === 1 ? "capture" : "captures"} of this monument will be rejected automatically.` : ""}`}</Banner>
                 )}
+                {!monument.active ? (
+                  <Banner tone="warning" title="Monument deactivated">This monument is out of play, so approving will be refused. You can still reject the capture.</Banner>
+                ) : null}
 
                 <SectionTitle>Decision</SectionTitle>
                 <Text style={styles.label}>Reason: required to reject, optional to approve (shown to the player)</Text>

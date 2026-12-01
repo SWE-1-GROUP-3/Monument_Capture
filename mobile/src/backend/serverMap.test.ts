@@ -116,6 +116,35 @@ describe("own captures and settings", () => {
   });
 });
 
+describe("system decisions", () => {
+  it("accepts a review with no moderator and marks it as automatic", () => {
+    const next = applyServerMap(world(), {
+      ...map([monument("m1")]),
+      my_captures: [{
+        id: "c2", monument_id: "m1", player_id: ME, status: "rejected", distance_m: 10, reported_accuracy_m: 5,
+        flags: [], photo_path: `${ME}/c2.jpg`,
+        started_at: new Date(T0 - 60_000).toISOString(), submitted_at: new Date(T0 - 30_000).toISOString(),
+        review: { id: "r2", decision: "rejected", reason: "Another player's capture of this monument was approved first.",
+                  reviewed_at: new Date(T0).toISOString(), locked_until: null, moderator_id: null, moderator_name: null },
+      }],
+    }, T0, T0);
+    expect(next.reviews).toEqual([expect.objectContaining({ captureId: "c2", decision: "rejected", bySystem: true, moderatorId: "" })]);
+    expect(next.users.some((u) => u.id === "")).toBe(false);
+  });
+
+  it("parses a game state containing a system review", () => {
+    expect(() => parseServerMap({
+      ...map([monument("m1")]),
+      my_captures: [{
+        id: "c2", monument_id: "m1", player_id: ME, status: "rejected", distance_m: 10, reported_accuracy_m: 5,
+        flags: [], photo_path: "x", started_at: new Date(T0).toISOString(), submitted_at: new Date(T0).toISOString(),
+        review: { id: "r2", decision: "rejected", reason: "auto", reviewed_at: new Date(T0).toISOString(),
+                  locked_until: null, moderator_id: null, moderator_name: null },
+      }],
+    })).not.toThrow();
+  });
+});
+
 describe("server clock", () => {
   it("measures the database clock against the device clock at the request midpoint", () => {
     // Device clock 2 minutes slow: server says T0, request took 400 ms around T0 - 2 min.

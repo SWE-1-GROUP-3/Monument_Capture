@@ -58,7 +58,10 @@ export type CaptureReview = {
   source?: "server";
   id: string;
   captureId: string;
+  /** Empty for a system decision (bySystem). */
   moderatorId: string;
+  /** Rejected automatically because a competing capture of the monument was approved. */
+  bySystem?: boolean;
   decision: ReviewDecision;
   reason: string;
   reviewedAt: number;
