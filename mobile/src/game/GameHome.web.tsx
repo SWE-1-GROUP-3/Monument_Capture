@@ -25,7 +25,7 @@ import { monumentViews } from "../demo/views";
 import { usePlayerLocation } from "../hooks/usePlayerLocation";
 import { installWebTheme } from "../theme/installWebTheme";
 import { useHomeIntent, type HomeIntent } from "./homeIntent";
-import { ActivitySheet, MonumentSheet, MonumentsAdminSheet, ProfileSheet, QueueSheet, RecordsSheet } from "./sheets.web";
+import { ActivitySheet, InsightsSheet, MonumentSheet, MonumentsAdminSheet, ProfileSheet, QueueSheet, RecordsSheet } from "./sheets.web";
 import type { GameHomeProps, SheetId } from "./types";
 
 const MIN_ZOOM = 13;
@@ -287,6 +287,10 @@ export function GameHome({ user, initialSheet, initialMonumentId, justSubmitted 
             </button>
           </>
         )}
+        <button type="button" className="mc-tab" onClick={() => open({ kind: "insights" })}>
+          <div className="mc-round" aria-hidden="true">{isModerator ? "📊" : "🥇"}</div>
+          {isModerator ? "Reports" : "Rankings"}
+        </button>
       </nav>
 
       <div className={`mc-scrim${sheet ? " on" : ""}`} onClick={close} data-testid="scrim" />
@@ -300,6 +304,10 @@ export function GameHome({ user, initialSheet, initialMonumentId, justSubmitted 
       <section className={`mc-sheet${sheet?.kind === "profile" ? " on" : ""}`} aria-label="Profile" aria-hidden={sheet?.kind !== "profile"}>
         <div className="mc-grab" />
         {sheet?.kind === "profile" ? <ProfileSheet user={user} now={now} /> : null}
+      </section>
+      <section className={`mc-sheet${sheet?.kind === "insights" ? " on" : ""}`} aria-label={isModerator ? "Reports" : "Rankings"} aria-hidden={sheet?.kind !== "insights"}>
+        <div className="mc-grab" />
+        {sheet?.kind === "insights" ? <InsightsSheet user={user} /> : null}
       </section>
       {isModerator ? (
         <>

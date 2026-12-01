@@ -1,6 +1,6 @@
 import type { User } from "../demo/types";
 
-export type SheetKind = "profile" | "records" | "activity" | "queue" | "monuments";
+export type SheetKind = "profile" | "records" | "activity" | "queue" | "monuments" | "insights";
 
 export type SheetId = { kind: "monument"; id: string } | { kind: SheetKind };
 
@@ -14,4 +14,4 @@ export type GameHomeProps = {
   justSubmitted?: boolean;
 };
 
-export const SHEET_KINDS: SheetKind[] = ["profile", "records", "activity", "queue", "monuments"];
+export const SHEET_KINDS: SheetKind[] = ["profile", "records", "activity", "queue", "monuments", "insights"];
