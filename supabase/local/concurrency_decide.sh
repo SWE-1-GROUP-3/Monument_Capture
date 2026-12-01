@@ -5,9 +5,10 @@
 # way Supabase does it, call decide_capture() to approve N different pending
 # captures of the SAME monument, all at the same instant, holding their
 # transactions open for a second. decide_capture() locks the monument row
-# first, so the approvals queue up: exactly one may succeed and every other
-# must come back as {"ok": false, "code": "already_held"}, with no errors and
-# no deadlocks.
+# first, so the approvals queue up: exactly one may succeed. Approving it
+# rejects every competing pending capture in the same transaction, so every
+# other call must come back as {"ok": false, "code": "already_decided"}, with
+# no errors and no deadlocks.
 set -euo pipefail
 
 db="${1:-monument_test}"
@@ -58,20 +59,21 @@ wait
 
 count_files() { local n=0 f; for f in "$tmp"/out.*; do if grep -q -- "$1" "$f"; then n=$((n + 1)); fi; done; echo "$n"; }
 ok=$(count_files '"ok": true')
-held=$(count_files '"already_held"')
+decided=$(count_files '"already_decided"')
 errors=$(count_files 'ERROR')
 holders="$("${psql_db[@]}" -Atc "
   select count(*) from public.capture_reviews r join public.monuments m on m.id = r.monument_id
   where m.slug = 'bethesda' and r.decision = 'approved' and r.locked_until > now()")"
 approved="$("${psql_db[@]}" -Atc "select count(*) from public.captures where status = 'approved'")"
+auto_rejected="$("${psql_db[@]}" -Atc "select count(*) from public.capture_reviews where decided_by_system")"
 
-echo "  approved: $ok   refused as already_held: $held   errors (incl. deadlocks): $errors"
-echo "  active holders of Bethesda Fountain: $holders   captures marked approved: $approved"
+echo "  approved: $ok   refused as already_decided: $decided   errors (incl. deadlocks): $errors"
+echo "  active holders of Bethesda Fountain: $holders   captures marked approved: $approved   rejected automatically: $auto_rejected"
 
 "${psql_db[@]}" -c "delete from public.capture_reviews; delete from public.captures; delete from auth.users where email like 'dc-%@test.dev';"
 
-if [[ "$ok" == 1 && "$held" == $((${#captures[@]} - 1)) && "$errors" == 0 && "$holders" == 1 && "$approved" == 1 ]]; then
-  echo "  PASS: exactly one holder, no errors, no deadlocks"
+if [[ "$ok" == 1 && "$decided" == $((${#captures[@]} - 1)) && "$auto_rejected" == $((${#captures[@]} - 1)) && "$errors" == 0 && "$holders" == 1 && "$approved" == 1 ]]; then
+  echo "  PASS: exactly one holder, the rest rejected automatically, no errors, no deadlocks"
 else
   echo "  FAIL"; cat "$tmp"/out.* >&2; exit 1
 fi

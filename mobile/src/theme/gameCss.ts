@@ -79,6 +79,8 @@ export const GAME_CSS = `
 .mc-cta.dark{background:${c.ink};box-shadow:0 4px 0 ${c.inkDark}}
 .mc-cta.dark:active{box-shadow:0 2px 0 ${c.inkDark}}
 .mc-cta.ghost{background:#fff;color:${c.ink};box-shadow:0 4px 0 ${c.line};border:2px solid ${c.line}}
+.mc-info{position:relative;color:${c.muted};font-size:12px;font-weight:400;margin-left:6px;cursor:default;outline:none}
+.mc-info:hover::after,.mc-info:focus::after{content:attr(data-tip);position:absolute;right:-4px;bottom:calc(100% + 6px);width:230px;background:#2b2f33;color:#fff;font-size:12px;line-height:1.4;font-weight:400;text-align:left;padding:7px 9px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.2);z-index:20;white-space:normal}
 .mc-hint{text-align:center;color:${c.muted};font-size:13px;margin-top:8px}
 .mc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
 .mc-stat{background:${c.tile};border-radius:16px;padding:10px;text-align:center}

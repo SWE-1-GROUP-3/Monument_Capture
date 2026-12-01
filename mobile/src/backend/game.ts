@@ -93,7 +93,11 @@ export function decideRefusalMessage(r: DecideRefusal, now = demoNow()): string 
       return `This monument is already held${r.holder_name ? ` by ${r.holder_name}` : ""}${left}. Reject this capture instead.`;
     }
     case "already_decided":
-      return "Another moderator has already decided this capture.";
+      return r.status === "rejected"
+        ? "This capture was already rejected, by another moderator or automatically because a competing capture was approved."
+        : "Another moderator has already decided this capture.";
+    case "monument_inactive":
+      return "This monument has been deactivated, so the capture can't be approved. You can still reject it.";
     case "not_a_moderator":
       return "Only moderators can review captures.";
     case "own_capture":
@@ -221,13 +225,17 @@ export const game = {
    * one transaction that locks the monument first, so two moderators can
    * never produce two holders.
    */
-  async decideCapture(captureId: string, decision: "approved" | "rejected", reason: string): Promise<Result> {
+  async decideCapture(
+    captureId: string,
+    decision: "approved" | "rejected",
+    reason: string,
+  ): Promise<Result<{ autoRejected: number }>> {
     if (backendMode === "local") {
       try {
         const moderator = getDemoState().sessionUserId;
         if (!moderator) return { ok: false, message: "Sign in first." };
-        demo.review(captureId, moderator, decision, reason);
-        return { ok: true };
+        const autoRejected = demo.review(captureId, moderator, decision, reason);
+        return { ok: true, autoRejected };
       } catch (e) {
         return failure(e, "Could not save the decision.");
       }
@@ -239,10 +247,10 @@ export const game = {
         p_reason: reason,
       });
       if (error) throw new Error(error.message);
-      const reply = data as { ok: true } | DecideRefusal;
+      const reply = data as { ok: true; auto_rejected?: number } | DecideRefusal;
       await refreshMap({ afterCurrent: true });
       if (!reply.ok) return { ok: false, code: reply.code, message: decideRefusalMessage(reply) };
-      return { ok: true };
+      return { ok: true, autoRejected: reply.auto_rejected ?? 0 };
     } catch (e) {
       return failure(e, "Could not save the decision.");
     }

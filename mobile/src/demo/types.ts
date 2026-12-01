@@ -25,6 +25,8 @@ export type Monument = {
   icon?: string;
   /** Moderators deactivate rather than delete, so capture history stays intact. */
   active: boolean;
+  /** Supabase mode: captures of this monument waiting for review, counted by the server. */
+  pendingCount?: number;
 };
 
 /** The only entity with a stored lifecycle. */
@@ -58,7 +60,10 @@ export type CaptureReview = {
   source?: "server";
   id: string;
   captureId: string;
+  /** Empty for a system decision (bySystem). */
   moderatorId: string;
+  /** Rejected automatically because a competing capture of the monument was approved. */
+  bySystem?: boolean;
   decision: ReviewDecision;
   reason: string;
   reviewedAt: number;

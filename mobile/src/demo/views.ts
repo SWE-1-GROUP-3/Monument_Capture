@@ -1,7 +1,7 @@
 // Screen-ready views over the demo state.
 import type { HoldKind } from "../components/ui";
 import type { MapMonument } from "../types/mapMonument";
-import { formatRemaining, getHold } from "./rules";
+import { formatRemaining, getHold, getPendingCount } from "./rules";
 import type { DemoState, Monument, MonumentHold } from "./types";
 
 export type MonumentView = {
@@ -24,6 +24,8 @@ export function monumentView(state: DemoState, monument: Monument, viewerId: str
     kind = mine ? "mine" : "held";
     statusLine = `${mine ? "Held by you" : `Held by ${hold.holder.name}`} · ${formatRemaining(hold.lockedUntil - now)} left`;
   }
+  const pending = monument.active ? getPendingCount(state, monument.id) : 0;
+  if (pending > 0) statusLine += ` · ${pending} pending`;
   return { monument, hold, kind, statusLine };
 }
 

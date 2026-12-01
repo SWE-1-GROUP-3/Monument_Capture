@@ -184,8 +184,12 @@ export const demo = {
   },
 
   // ----- Moderation -----
-  review(captureId: string, moderatorId: string, decision: ReviewDecision, reason: string) {
-    setState(rules.reviewCapture(state, { captureId, moderatorId, decision, reason }, demoNow()));
+  /** Returns how many competing captures were rejected automatically. */
+  review(captureId: string, moderatorId: string, decision: ReviewDecision, reason: string): number {
+    const before = state;
+    const next = rules.reviewCapture(before, { captureId, moderatorId, decision, reason }, demoNow());
+    setState(next);
+    return next.reviews.length - before.reviews.length - 1;
   },
   releaseHold(monumentId: string, moderatorId: string, reason: string) {
     setState(rules.releaseHold(state, { monumentId, moderatorId, reason }, demoNow()));

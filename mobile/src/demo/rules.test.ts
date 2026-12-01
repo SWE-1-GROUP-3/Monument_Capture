@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AUTO_REJECT_REASON,
   checkCaptureEligibility,
   getHold,
   getHoldingsFor,
+  getPendingCount,
   getPendingQueue,
   LOCK_DURATION_MS,
   reviewCapture,
@@ -118,8 +120,43 @@ describe("moderation", () => {
     const second = capturedAndPending(first.state, "u-alex");
     const approvedOnce = reviewCapture(second.state, { captureId: first.captureId, moderatorId: "u-morgan", decision: "approved", reason: "ok ok" }, NOW);
     expect(() => reviewCapture(approvedOnce, { captureId: second.captureId, moderatorId: "u-morgan", decision: "approved", reason: "ok ok" }, NOW))
-      .toThrow("already held");
+      .toThrow("already been reviewed");
     expect(getHold(approvedOnce, "washington-arch", NOW)).toMatchObject({ holder: { id: "u-priya" } });
+  });
+
+  it("rejects competing pending captures automatically when one is approved", () => {
+    const first = capturedAndPending(createSeedState(NOW), "u-priya");
+    const second = capturedAndPending(first.state, "u-alex");
+    const approved = reviewCapture(second.state, { captureId: first.captureId, moderatorId: "u-morgan", decision: "approved", reason: "" }, NOW);
+    expect(approved.captures.find((c) => c.id === second.captureId)?.status).toBe("rejected");
+    expect(approved.reviews.find((r) => r.captureId === second.captureId)).toMatchObject({
+      decision: "rejected", bySystem: true, moderatorId: "", reason: AUTO_REJECT_REASON, lockedUntil: null,
+    });
+  });
+
+  it("counts the captures waiting on a monument (local mode)", () => {
+    const base = createSeedState(NOW);
+    const before = getPendingCount(base, "washington-arch");
+    const first = capturedAndPending(base, "u-priya");
+    const second = capturedAndPending(first.state, "u-alex");
+    expect(getPendingCount(second.state, "washington-arch")).toBe(before + 2);
+    const approved = reviewCapture(second.state, { captureId: first.captureId, moderatorId: "u-morgan", decision: "approved", reason: "" }, NOW);
+    expect(getPendingCount(approved, "washington-arch")).toBe(0);
+  });
+
+  it("does not touch competing captures on a rejection", () => {
+    const first = capturedAndPending(createSeedState(NOW), "u-priya");
+    const second = capturedAndPending(first.state, "u-alex");
+    const rejected = reviewCapture(second.state, { captureId: first.captureId, moderatorId: "u-morgan", decision: "rejected", reason: "blurry" }, NOW);
+    expect(rejected.captures.find((c) => c.id === second.captureId)?.status).toBe("pending");
+  });
+
+  it("refuses to approve a capture of a deactivated monument, but allows rejecting it", () => {
+    const { state, captureId } = capturedAndPending();
+    const off = { ...state, monuments: state.monuments.map((m) => (m.id === "washington-arch" ? { ...m, active: false } : m)) };
+    expect(() => reviewCapture(off, { captureId, moderatorId: "u-morgan", decision: "approved", reason: "" }, NOW)).toThrow("deactivated");
+    expect(reviewCapture(off, { captureId, moderatorId: "u-morgan", decision: "rejected", reason: "closed" }, NOW).reviews.at(-1))
+      .toMatchObject({ decision: "rejected" });
   });
 
   it("lets a moderator approve without a reason (US-14)", () => {

@@ -28,6 +28,8 @@ export type ServerMonument = {
   capture_radius_m: number;
   active: boolean;
   is_test: boolean;
+  /** Captures of this monument waiting for review (absent from servers before migration 14). */
+  pending_count?: number;
   hold: ServerHold | null;
 };
 
@@ -37,8 +39,10 @@ export type ServerReview = {
   reason: string;
   reviewed_at: string;
   locked_until: string | null;
-  moderator_id: string;
-  moderator_name: string;
+  /** null for a system decision (decided_by_system). */
+  moderator_id: string | null;
+  moderator_name: string | null;
+  decided_by_system?: boolean;
   released_at?: string | null;
   release_reason?: string | null;
 };
@@ -80,7 +84,8 @@ function validReview(review: unknown): review is ServerReview {
     (r.decision === "approved" || r.decision === "rejected") &&
     typeof r.reason === "string" && validDate(r.reviewed_at) &&
     (r.locked_until === null || validDate(r.locked_until)) &&
-    typeof r.moderator_id === "string" && typeof r.moderator_name === "string";
+    ((typeof r.moderator_id === "string" && typeof r.moderator_name === "string") ||
+      (r.moderator_id === null && (r.moderator_name === null || r.moderator_name === undefined)));
 }
 
 function validCapture(capture: unknown): capture is ServerCapture {
@@ -112,6 +117,7 @@ export function parseServerMap(data: unknown): ServerMap {
     Number.isFinite(m.latitude) && Math.abs(m.latitude) <= 90 &&
     typeof m.longitude === "number" && Number.isFinite(m.longitude) && Math.abs(m.longitude) <= 180 &&
     Number.isFinite(m.capture_radius_m) && m.capture_radius_m > 0 && typeof m.is_test === "boolean" &&
+    (m.pending_count === undefined || (Number.isInteger(m.pending_count) && m.pending_count >= 0)) &&
     (m.hold === null || (m.hold && typeof m.hold.capture_id === "string" &&
       typeof m.hold.holder_id === "string" && typeof m.hold.holder_name === "string" &&
       Number.isFinite(Date.parse(m.hold.held_since)) && Number.isFinite(Date.parse(m.hold.locked_until))))
@@ -144,6 +150,7 @@ export function toMonument(m: ServerMonument): Monument {
     captureRadiusMeters: m.capture_radius_m,
     icon: m.icon ?? undefined,
     active: m.active,
+    ...(m.pending_count === undefined ? {} : { pendingCount: m.pending_count }),
   };
 }
 
@@ -170,7 +177,8 @@ export function toReview(captureId: string, r: ServerReview): CaptureReview {
     source: "server",
     id: r.id,
     captureId,
-    moderatorId: r.moderator_id,
+    moderatorId: r.moderator_id ?? "",
+    bySystem: r.moderator_id === null,
     decision: r.decision,
     reason: r.reason,
     reviewedAt: Date.parse(r.reviewed_at),
@@ -237,7 +245,9 @@ export function applyServerMap(state: DemoState, map: ServerMap, sentAt: number,
     captures.set(c.id, toCapture(c));
     if (c.review) {
       reviews.set(c.id, toReview(c.id, c.review));
-      learn({ id: c.review.moderator_id, name: c.review.moderator_name, email: "", role: "moderator" });
+      if (c.review.moderator_id !== null && c.review.moderator_name !== null) {
+        learn({ id: c.review.moderator_id, name: c.review.moderator_name, email: "", role: "moderator" });
+      }
     }
     if (c.player_name) learn({ id: c.player_id, name: c.player_name, email: "", role: "player" });
   }

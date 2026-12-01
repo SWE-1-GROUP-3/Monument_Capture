@@ -47,6 +47,17 @@ describe("applying the server map", () => {
     }]);
   });
 
+  it("carries the server's pending count into the store and the map's status line", () => {
+    const next = applyServerMap(world(), map([monument("m1", { pending_count: 2 }), monument("m2", { pending_count: 0 })]), T0, T0);
+    expect(next.monuments.map((m) => m.pendingCount)).toEqual([2, 0]);
+    const views = monumentViews(next, ME, T0);
+    expect(views.map((v) => v.statusLine)).toEqual(["Free to capture · 2 pending", "Free to capture"]);
+  });
+
+  it("rejects a malformed pending count", () => {
+    expect(() => parseServerMap(map([monument("m1", { pending_count: -1 })]))).toThrow();
+  });
+
   it("shows another player's hold with their display name and countdown", () => {
     const next = applyServerMap(world(), map([monument("m1", { hold: heldBy(OTHER, "Grace", 30) })]), T0, T0);
     const hold = getHold(next, "m1", T0);
@@ -113,6 +124,35 @@ describe("own captures and settings", () => {
     expect(next.reviews).toEqual([expect.objectContaining({ captureId: "c1", decision: "rejected", reason: "Blurry", moderatorId: "mod-1" })]);
     expect(next.users.find((u) => u.id === "mod-1")).toMatchObject({ name: "Mod", role: "moderator" });
     expect(next.serverSettings).toEqual({ lockDurationMs: 3_600_000, maxAccuracyM: 50, inProgressTtlMs: 600_000 });
+  });
+});
+
+describe("system decisions", () => {
+  it("accepts a review with no moderator and marks it as automatic", () => {
+    const next = applyServerMap(world(), {
+      ...map([monument("m1")]),
+      my_captures: [{
+        id: "c2", monument_id: "m1", player_id: ME, status: "rejected", distance_m: 10, reported_accuracy_m: 5,
+        flags: [], photo_path: `${ME}/c2.jpg`,
+        started_at: new Date(T0 - 60_000).toISOString(), submitted_at: new Date(T0 - 30_000).toISOString(),
+        review: { id: "r2", decision: "rejected", reason: "Another player's capture of this monument was approved first.",
+                  reviewed_at: new Date(T0).toISOString(), locked_until: null, moderator_id: null, moderator_name: null },
+      }],
+    }, T0, T0);
+    expect(next.reviews).toEqual([expect.objectContaining({ captureId: "c2", decision: "rejected", bySystem: true, moderatorId: "" })]);
+    expect(next.users.some((u) => u.id === "")).toBe(false);
+  });
+
+  it("parses a game state containing a system review", () => {
+    expect(() => parseServerMap({
+      ...map([monument("m1")]),
+      my_captures: [{
+        id: "c2", monument_id: "m1", player_id: ME, status: "rejected", distance_m: 10, reported_accuracy_m: 5,
+        flags: [], photo_path: "x", started_at: new Date(T0).toISOString(), submitted_at: new Date(T0).toISOString(),
+        review: { id: "r2", decision: "rejected", reason: "auto", reviewed_at: new Date(T0).toISOString(),
+                  locked_until: null, moderator_id: null, moderator_name: null },
+      }],
+    })).not.toThrow();
   });
 });
 

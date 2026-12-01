@@ -114,9 +114,28 @@ describe("moderator decisions against Supabase", () => {
 
   it("sends the decision and reason to decide_capture, then refreshes", async () => {
     const rpc = fakeRpc({ decide_capture: { ok: true, decision: "approved" } });
-    expect(await game.decideCapture("c1", "approved", "")).toEqual({ ok: true });
+    expect(await game.decideCapture("c1", "approved", "")).toEqual({ ok: true, autoRejected: 0 });
     expect(rpc).toHaveBeenCalledWith("decide_capture", { p_capture_id: "c1", p_decision: "approved", p_reason: "" });
     expect(rpc).toHaveBeenCalledWith("get_game_state");
+  });
+
+  it("reports how many competing captures the server rejected automatically", async () => {
+    fakeRpc({ decide_capture: { ok: true, decision: "approved", auto_rejected: 2 } });
+    expect(await game.decideCapture("c1", "approved", "")).toEqual({ ok: true, autoRejected: 2 });
+  });
+
+  it("explains a capture of a deactivated monument can't be approved", async () => {
+    fakeRpc({ decide_capture: { ok: false, code: "monument_inactive" } });
+    expect(await game.decideCapture("c1", "approved", "")).toMatchObject({
+      ok: false, code: "monument_inactive", message: expect.stringContaining("deactivated"),
+    });
+  });
+
+  it("explains a capture that was already rejected automatically", async () => {
+    fakeRpc({ decide_capture: { ok: false, code: "already_decided", status: "rejected" } });
+    expect(await game.decideCapture("c1", "approved", "")).toMatchObject({
+      ok: false, code: "already_decided", message: expect.stringContaining("automatically"),
+    });
   });
 
   it("explains when another moderator got there first", async () => {
