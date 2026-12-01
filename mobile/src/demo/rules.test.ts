@@ -5,6 +5,7 @@ import {
   checkCaptureEligibility,
   getHold,
   getHoldingsFor,
+  getPendingCount,
   getPendingQueue,
   LOCK_DURATION_MS,
   reviewCapture,
@@ -131,6 +132,16 @@ describe("moderation", () => {
     expect(approved.reviews.find((r) => r.captureId === second.captureId)).toMatchObject({
       decision: "rejected", bySystem: true, moderatorId: "", reason: AUTO_REJECT_REASON, lockedUntil: null,
     });
+  });
+
+  it("counts the captures waiting on a monument (local mode)", () => {
+    const base = createSeedState(NOW);
+    const before = getPendingCount(base, "washington-arch");
+    const first = capturedAndPending(base, "u-priya");
+    const second = capturedAndPending(first.state, "u-alex");
+    expect(getPendingCount(second.state, "washington-arch")).toBe(before + 2);
+    const approved = reviewCapture(second.state, { captureId: first.captureId, moderatorId: "u-morgan", decision: "approved", reason: "" }, NOW);
+    expect(getPendingCount(approved, "washington-arch")).toBe(0);
   });
 
   it("does not touch competing captures on a rejection", () => {

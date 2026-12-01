@@ -47,6 +47,17 @@ describe("applying the server map", () => {
     }]);
   });
 
+  it("carries the server's pending count into the store and the map's status line", () => {
+    const next = applyServerMap(world(), map([monument("m1", { pending_count: 2 }), monument("m2", { pending_count: 0 })]), T0, T0);
+    expect(next.monuments.map((m) => m.pendingCount)).toEqual([2, 0]);
+    const views = monumentViews(next, ME, T0);
+    expect(views.map((v) => v.statusLine)).toEqual(["Free to capture · 2 pending", "Free to capture"]);
+  });
+
+  it("rejects a malformed pending count", () => {
+    expect(() => parseServerMap(map([monument("m1", { pending_count: -1 })]))).toThrow();
+  });
+
   it("shows another player's hold with their display name and countdown", () => {
     const next = applyServerMap(world(), map([monument("m1", { hold: heldBy(OTHER, "Grace", 30) })]), T0, T0);
     const hold = getHold(next, "m1", T0);

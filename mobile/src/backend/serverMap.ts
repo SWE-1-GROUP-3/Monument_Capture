@@ -28,6 +28,8 @@ export type ServerMonument = {
   capture_radius_m: number;
   active: boolean;
   is_test: boolean;
+  /** Captures of this monument waiting for review (absent from servers before migration 14). */
+  pending_count?: number;
   hold: ServerHold | null;
 };
 
@@ -115,6 +117,7 @@ export function parseServerMap(data: unknown): ServerMap {
     Number.isFinite(m.latitude) && Math.abs(m.latitude) <= 90 &&
     typeof m.longitude === "number" && Number.isFinite(m.longitude) && Math.abs(m.longitude) <= 180 &&
     Number.isFinite(m.capture_radius_m) && m.capture_radius_m > 0 && typeof m.is_test === "boolean" &&
+    (m.pending_count === undefined || (Number.isInteger(m.pending_count) && m.pending_count >= 0)) &&
     (m.hold === null || (m.hold && typeof m.hold.capture_id === "string" &&
       typeof m.hold.holder_id === "string" && typeof m.hold.holder_name === "string" &&
       Number.isFinite(Date.parse(m.hold.held_since)) && Number.isFinite(Date.parse(m.hold.locked_until))))
@@ -147,6 +150,7 @@ export function toMonument(m: ServerMonument): Monument {
     captureRadiusMeters: m.capture_radius_m,
     icon: m.icon ?? undefined,
     active: m.active,
+    ...(m.pending_count === undefined ? {} : { pendingCount: m.pending_count }),
   };
 }
 

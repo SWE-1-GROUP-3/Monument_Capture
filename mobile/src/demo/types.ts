@@ -25,6 +25,8 @@ export type Monument = {
   icon?: string;
   /** Moderators deactivate rather than delete, so capture history stays intact. */
   active: boolean;
+  /** Supabase mode: captures of this monument waiting for review, counted by the server. */
+  pendingCount?: number;
 };
 
 /** The only entity with a stored lifecycle. */

@@ -1,7 +1,7 @@
 // Bottom-sheet contents for the map home (web). Every value shown comes from
 // the demo store, its rules or the read-only selectors.
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { useAuth } from "../auth/AuthContext";
 import { devToolsEnabled } from "../backend/config";
@@ -9,7 +9,7 @@ import { game } from "../backend/game";
 import { usePhotoUrl } from "../backend/usePhotoUrl";
 import { FLAG_SHORT } from "../backend/flags";
 import { DemoTools } from "../components/DemoTools";
-import { findMonument, formatTimeAgo, getHistoryFor, getHoldingsFor, getPendingQueue, getPlayerStats, getHold } from "../demo/rules";
+import { findMonument, formatTimeAgo, getHistoryFor, getHoldingsFor, getPendingCount, getPendingQueue, getPlayerStats, getHold } from "../demo/rules";
 import { getCapturePosition, type PositionResult } from "../demo/location";
 import {
   distanceTo,
@@ -44,7 +44,9 @@ const STATUS_PILL = {
   inactive: { label: "Not in play", color: "#9fb3ad" },
 } as const;
 
-function Row({ label, value }: { label: string; value: string }) {
+const PENDING_EXPLANATION = "Captures waiting for a moderator. The first one approved wins; the others are rejected automatically.";
+
+function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="mc-row">
       <span>{label}</span>
@@ -120,6 +122,7 @@ export function MonumentSheet({ monumentId, user, realLocation, now, justSubmitt
   const fromCheck = elig.kind === "result" ? elig.position.position : null;
   const distance = position ? distanceTo(position, monument) : fromCheck ? distanceTo(fromCheck, monument) : null;
   const hold = getHold(state, monument.id, now);
+  const pendingCount = getPendingCount(state, monument.id);
   const pill = STATUS_PILL[view.kind];
 
   // Button and hint for every state in the brief.
@@ -185,6 +188,25 @@ export function MonumentSheet({ monumentId, user, realLocation, now, justSubmitt
         <Row label="Capture radius" value={`${monument.captureRadiusMeters} m`} />
         {isPlayer ? <Row label="Your record" value={getRecordLine(state, user.id, monument.id, now)} /> : null}
         {pending ? <Row label="Your capture" value={`⏳ Pending review · ${formatTimeAgo(now - (pending.submittedAt ?? now))}`} /> : null}
+        {monument.active && pendingCount > 0 ? (
+          <Row
+            label="Waiting for review"
+            value={
+              <>
+                {`${pendingCount} ${pendingCount === 1 ? "submission" : "submissions"}`}
+                <span
+                  className="mc-info"
+                  role="img"
+                  tabIndex={0}
+                  aria-label={PENDING_EXPLANATION}
+                  data-tip={PENDING_EXPLANATION}
+                >
+                  ⓘ
+                </span>
+              </>
+            }
+          />
+        ) : null}
       </div>
       <button type="button" className="mc-cta" disabled={!enabled || starting} onClick={onCta}>{starting ? "Checking in…" : cta}</button>
       <div className="mc-hint" aria-live="polite">{error ?? hint}</div>

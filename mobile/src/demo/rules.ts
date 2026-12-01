@@ -82,6 +82,16 @@ export function getHistoryFor(state: DemoState, playerId: string) {
     }));
 }
 
+/**
+ * How many captures of a monument are waiting for review. Supabase mode uses the
+ * server's count (players can't see other players' captures); local mode counts.
+ */
+export function getPendingCount(state: DemoState, monumentId: string): number {
+  const server = findMonument(state, monumentId)?.pendingCount;
+  if (server !== undefined) return server;
+  return state.captures.filter((c) => c.monumentId === monumentId && c.status === "pending").length;
+}
+
 export function getPendingQueue(state: DemoState) {
   return state.captures
     .filter((c) => c.status === "pending")
