@@ -104,6 +104,8 @@ export type DemoState = {
   serverClockOffsetMs?: number;
   /** Local unfinished work, retained privately across Supabase account changes. */
   accountDrafts?: Capture[];
+  /** Selected photos are local drafts, not proof of server submission. */
+  capturePhotos?: { playerId: string; captureId: string; uri: string; uploaded: boolean }[];
   /** Supabase mode: tunables from public.game_settings. */
   serverSettings?: { lockDurationMs: number; maxAccuracyM: number; inProgressTtlMs: number };
   settings: DemoSettings;

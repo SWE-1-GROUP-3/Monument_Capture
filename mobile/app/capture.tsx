@@ -1,8 +1,8 @@
-import { devToolsEnabled } from "../src/backend/config";
+import { backendMode, devToolsEnabled } from "../src/backend/config";
 import { game } from "../src/backend/game";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 
 import { RequireUser } from "../src/components/RequireUser";
@@ -13,7 +13,7 @@ import { pickPhoto } from "../src/demo/photo";
 import { CameraPanel } from "../src/components/camera/CameraPanel";
 import { returnToMap } from "../src/game/homeIntent";
 import { findMonument, getInProgressCapture } from "../src/demo/rules";
-import { demo, useCurrentUser, useDemoState, useNow } from "../src/demo/store";
+import { demo, isPersisting, useCurrentUser, useDemoState, useNow } from "../src/demo/store";
 import type { CameraMode, Capture, Monument, SimulatedLocation, User } from "../src/demo/types";
 import { monumentView, monumentViews } from "../src/demo/views";
 import type { CaptureCheckState } from "../src/features/capture/types";
@@ -68,6 +68,7 @@ export default function CaptureScreen() {
   if (inProgress && inProgressMonument) {
     return (
       <PhotoStep
+        key={`${user.id}:${inProgress.id}`}
         capture={inProgress}
         monument={inProgressMonument}
         onSubmitted={() => setSubmitted({ monumentName: inProgressMonument.name, monumentId: inProgressMonument.id })}
@@ -87,6 +88,9 @@ function PickStep({ user }: { user: User }) {
   const views = monumentViews(state, user.id, now).sort((a, b) => order[a.kind] - order[b.kind]);
   return (
     <Screen title="Start a capture" subtitle="Pick the monument you are standing at. Held monuments can't be captured until their lock runs out." back backTo="/" backLabel="Map">
+      {getInProgressCapture(state, user.id) && !findMonument(state, getInProgressCapture(state, user.id)?.monumentId) ? (
+        <Banner tone="warning">Your unfinished capture and selected photo are saved, but its monument is currently unavailable. You can resume when the monument is available again.</Banner>
+      ) : null}
       {views.map((v) => (
         <Card
           key={v.monument.id}
@@ -231,29 +235,17 @@ function statusTitle(status: CaptureCheckState["status"]) {
 // ---------- Step 3: photo ----------
 
 function PhotoStep({ capture, monument, onSubmitted }: { capture: Capture; monument: Monument; onSubmitted: () => void }) {
-  const [photo, setPhoto] = useState<string | null>(null);
+  const state = useDemoState();
+  const saved = state.capturePhotos?.find((p) => p.playerId === state.sessionUserId && p.captureId === capture.id);
+  const photo = saved?.uri ?? (capture.source !== "server" ? capture.photoUri || null : null);
+  const setPhoto = (uri: string | null) => {
+    if (uri) demo.saveCapturePhoto(capture.id, uri, false, capture.playerId);
+    else demo.clearCapturePhoto(capture.id);
+  };
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const now = useNow(1000);
-  // Supabase mode: the photo must follow the check-in within a few minutes.
-  const expired = capture.expiresAt !== undefined && now >= capture.expiresAt;
-
-  if (expired) {
-    return (
-      <Screen title="Check-in expired" subtitle={`Your check-in at ${monument.name} ran out before a photo was submitted.`}>
-        <Banner tone="warning" title="Check in again">
-          The photo has to be taken soon after checking in, so it shows you were really there. Stand at the monument and start a new capture.
-        </Banner>
-        <Button
-          label="Check in again"
-          icon="locate"
-          onPress={() => { void game.cancelCapture(capture.id).then(() => returnToMap({ monumentId: monument.id })); }}
-        />
-      </Screen>
-    );
-  }
-
-  const camera = useDemoState().settings.camera;
+  const camera = state.settings.camera;
 
   const upload = async () => {
     setError(null);
@@ -269,10 +261,12 @@ function PhotoStep({ capture, monument, onSubmitted }: { capture: Capture; monum
   };
 
   const submit = () => {
-    if (!photo || busy) return;
+    if (!photo || busy || submitting.current) return;
+    submitting.current = true;
     setError(null);
     setBusy(true);
     void game.submitCapture(capture.id, photo).then((result) => {
+      submitting.current = false;
       setBusy(false);
       if (result.ok) onSubmitted();
       else setError(result.message);
@@ -280,7 +274,10 @@ function PhotoStep({ capture, monument, onSubmitted }: { capture: Capture; monum
   };
 
   return (
-    <Screen title="Photograph the monument" subtitle={`You're checked in at ${monument.name}. Take one clear photo with the whole monument in frame.`}>
+    <Screen title="Photograph the monument" subtitle={`Draft for ${monument.name}. Take a clear JPEG photo. Your current location will be checked again when you submit.`} back backTo="/" backLabel="Map">
+      {backendMode === "supabase" && capture.source !== "server" ? (
+        <Banner tone="warning">This is a local draft, not a server capture. Submission will first create or recover a server check-in using your current GPS.</Banner>
+      ) : null}
       <Card>
         <DetailRow label="Distance at check-in" value={`${capture.distanceMeters} m of ${monument.captureRadiusMeters} m`} />
         <DetailRow label="GPS accuracy" value={`±${capture.accuracyMeters} m`} />
@@ -290,18 +287,19 @@ function PhotoStep({ capture, monument, onSubmitted }: { capture: Capture; monum
       {photo ? (
         <>
           <Image accessibilityLabel="Your monument photo" source={{ uri: photo }} style={styles.preview} resizeMode="cover" />
-          <Button label="Retake" icon="refresh" variant="secondary" onPress={() => setPhoto(null)} disabled={busy} />
+          <Button label="Retake" icon="refresh" variant="secondary" onPress={() => setPhoto(null)} disabled={busy || saved?.uploaded} />
         </>
       ) : (
         <>
           <CameraPanel onStart={() => setError(null)} onCaptured={(uri) => { setError(null); setPhoto(uri); }} />
-          <Button label="Upload a photo instead" icon="image-outline" variant="secondary" onPress={() => void upload()} disabled={busy} />
+          <Button label="Upload a photo instead" icon="image-outline" variant="secondary" onPress={() => void upload()} disabled={busy || saved?.uploaded} />
         </>
       )}
 
+      {!isPersisting() ? <Banner tone="warning">Browser storage is full or blocked. Keep this page open; the selected photo may not survive a refresh.</Banner> : null}
       {error ? <Banner tone="danger" title="Couldn't use that photo">{error}</Banner> : null}
       <Button label={busy ? "Uploading…" : "Submit for review"} icon="send" onPress={submit} disabled={!photo || busy} />
-      <Button label="Cancel capture" variant="ghost" onPress={() => { void game.cancelCapture(capture.id).then(() => returnToMap({ monumentId: monument.id })); }} />
+      <Button label="Cancel capture" variant="ghost" disabled={busy} onPress={() => { void game.cancelCapture(capture.id).then((r) => { if (r.ok) { demo.clearCapturePhoto(capture.id); returnToMap({ monumentId: monument.id }); } else setError(r.message); }); }} />
 
       {devToolsEnabled ? (
       <Card style={styles.demoCard}>

@@ -33,3 +33,6 @@ echo "concurrency:"
 "$here/concurrency_one_holder.sh" "$db"
 echo "concurrency (decide_capture):"
 "$here/concurrency_decide.sh" "$db"
+
+echo "concurrency (submit_capture):"
+"$here/concurrency_submit.sh" "$db"
