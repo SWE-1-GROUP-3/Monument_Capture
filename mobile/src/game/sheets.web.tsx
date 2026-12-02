@@ -356,8 +356,14 @@ export function ProfileSheet({ user, now }: { user: User; now: number }) {
 export function ActivitySheet({ user, now, onOpenMonument }: { user: User; now: number; onOpenMonument: (id: string) => void }) {
   const state = useDemoState();
   const [tab, setTab] = useState<"hold" | "hist">("hold");
+  const [filter, setFilter] = useState<"all" | "pending" | "approved" | "rejected">("all");
+
   const holdings = getHoldingsFor(state, user.id, now);
   const history = getHistoryFor(state, user.id);
+
+  const filteredHistory = history.filter(
+    ({ capture }) => filter === "all" || capture.status === filter
+  );
 
   return (
     <div>
@@ -366,6 +372,7 @@ export function ActivitySheet({ user, now, onOpenMonument }: { user: User; now: 
         <button type="button" role="tab" aria-selected={tab === "hold"} className={tab === "hold" ? "on" : ""} onClick={() => setTab("hold")}>Holdings</button>
         <button type="button" role="tab" aria-selected={tab === "hist"} className={tab === "hist" ? "on" : ""} onClick={() => setTab("hist")}>History</button>
       </div>
+
       {tab === "hold" ? (
         holdings.length === 0 ? (
           <Empty title="No monuments held" body="Approved captures lock a monument to you for one hour." />
@@ -380,28 +387,59 @@ export function ActivitySheet({ user, now, onOpenMonument }: { user: User; now: 
             ))}
           </ul>
         )
-      ) : history.length === 0 ? (
-        <Empty title="No captures yet" body="Submitted captures and moderator decisions will appear here." />
       ) : (
-        <ul className="mc-list">
-          {history.map(({ capture, monument, review }) => {
-            const s = capture.status === "pending"
-              ? { ic: "⏳", bg: "#fff4d6", line: `Pending review · ${formatTimeAgo(now - (capture.submittedAt ?? now))}` }
-              : capture.status === "approved"
-                ? review?.releasedAt
-                  ? { ic: "🔓", bg: "#fff4d6", line: `Approved · hold ended early by a moderator: ${review.releaseReason ?? ""}` }
-                  : { ic: "✅", bg: "#e3f6ee", line: `Approved · ${formatDay(review?.reviewedAt ?? null, now)}` }
-                : review?.bySystem
-                  ? { ic: "🤖", bg: "#fde8e8", line: `Rejected automatically · ${review.reason}` }
-                  : { ic: "❌", bg: "#fde8e8", line: `Rejected · ${review?.reason || "no reason given"}` };
-            return (
-              <li key={capture.id}>
-                <div className="ic" style={{ background: s.bg }}>{s.ic}</div>
-                <div><b>{monument?.name ?? "Removed monument"}</b><small>{s.line}</small></div>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <div className="mc-sort" role="group" aria-label="History filter">
+            {([
+              ["all", "All"],
+              ["pending", "Pending"],
+              ["approved", "Approved"],
+              ["rejected", "Rejected"],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                className={`mc-small-btn${filter === key ? " on" : ""}`}
+                onClick={() => setFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {filteredHistory.length === 0 ? (
+            filter === "all" ? (
+              <Empty title="No captures yet" body="Submitted captures and moderator decisions will appear here." />
+            ) : (
+              <Empty title={`No ${filter} captures`} body="Select another filter to view more captures." />
+            )
+          ) : (
+            <ul className="mc-list">
+              {filteredHistory.map(({ capture, monument, review }) => {
+                const s = capture.status === "pending"
+                  ? { ic: "⏳", bg: "#fff4d6", line: `Pending review · ${formatTimeAgo(now - (capture.submittedAt ?? now))}` }
+                  : capture.status === "approved"
+                    ? review?.releasedAt
+                      ? { ic: "🔓", bg: "#fff4d6", line: `Approved · hold ended early by a moderator: ${review.releaseReason ?? ""}` }
+                      : { ic: "✅", bg: "#e3f6ee", line: `Approved · ${formatDay(review?.reviewedAt ?? null, now)}` }
+                    : review?.bySystem
+                      ? { ic: "🤖", bg: "#fde8e8", line: `Rejected by system · ${review.reason || "No reason provided"}` }
+                      : { ic: "❌", bg: "#fde8e8", line: `${review ? "Rejected by moderator" : "Rejected"} · ${review?.reason || "No reason provided"}` };
+
+                return (
+                  <li key={capture.id}>
+                    <div className="ic" style={{ background: s.bg }}>{s.ic}</div>
+                    <div>
+                      <b>{monument?.name ?? "Removed monument"}</b>
+                      <small>{s.line}</small>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );

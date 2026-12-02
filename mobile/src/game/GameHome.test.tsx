@@ -140,7 +140,7 @@ it("player bar: Profile with level, Records with all-time stats, Activity with h
   const activity = screen.getByLabelText("Activity");
   expect(within(activity).getByText("Statue of Liberty")).toBeTruthy();
   fireEvent.click(within(activity).getByRole("tab", { name: "History" }));
-  expect(within(activity).getByText("Rejected · Photo is of a laptop screen, not the monument.")).toBeTruthy();
+  expect(within(activity).getByText("Rejected by moderator · Photo is of a laptop screen, not the monument.")).toBeTruthy();
 });
 
 it("Records shows an empty state with no history", () => {
