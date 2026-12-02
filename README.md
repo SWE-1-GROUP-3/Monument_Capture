@@ -139,14 +139,14 @@ local photos. The server still owns the capture's status.
 
 ### Deployment coordination
 
-`20261202000000_capture_submission_recovery.sql` is **not deployed** by this
-work. Aayush must review/apply it through the team's migration process, together
-with this frontend release. It adds the GPS arguments to `submit_capture`;
+`20261202000000_capture_submission_recovery.sql` was applied to the hosted
+project on 2026-12-01, together with this frontend release. It adds the GPS arguments to `submit_capture`;
 older one-argument callers receive `gps_required`, so open clients must reload.
 It retains existing thresholds: `max_accuracy_m`, each monument's radius, and
 `in_progress_ttl` (default 10 minutes), now used as the maximum **GPS fix age**,
-not an initial-photo deadline. The frontend additionally rejects fixes older
-than its current location request. Future GPS timestamps are refused; device
+not an initial-photo deadline. The frontend additionally rejects fixes more
+than 2 minutes older than its current location request (Chrome's Sensors
+override stamps a fix when it is set, so retype a coordinate before capturing). Future GPS timestamps are refused; device
 clocks must be correct. Timestamp/position remain client-asserted on the Web.
 
 ### Manual verification (use a disposable/test environment for writes)

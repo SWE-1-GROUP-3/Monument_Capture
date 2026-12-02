@@ -31,6 +31,7 @@ with `rpc()` (added from Stage 1 on).
 | `20261118060000_release_hold.sql` | 2026-11-17 |
 | `20261201000000_competing_captures.sql` | 2026-12-01 |
 | `20261201010000_pending_counts.sql` | 2026-12-01 |
+| `20261202000000_capture_submission_recovery.sql` | 2026-12-01 |
 
 Add a row here whenever you run a new migration against the hosted project.
 
@@ -78,12 +79,12 @@ monument at the same instant, first straight against the constraint and then
 as many different moderators through `decide_capture()`. Both must leave
 exactly one holder; the second must also produce no errors or deadlocks.
 
-## Pending review: capture submission recovery
+## Capture submission recovery
 
-`20261202000000_capture_submission_recovery.sql` has only been tested in a
-local disposable database. Do **not** treat it as applied to MN Capture.
-Coordinate its deployment with the frontend; old one-argument `submit_capture`
-requests return `gps_required`. The new five-argument RPC takes the capture ID,
+`20261202000000_capture_submission_recovery.sql` was applied to MN Capture on
+2026-12-01, right after PR #15 merged and the matching frontend deployed. Old
+one-argument `submit_capture` requests now return `gps_required`, so any open
+tab still on an older build must refresh. The new five-argument RPC takes the capture ID,
 latitude, longitude, accuracy and GPS fix timestamp. No tables or hold deadlines
 change. Initial-photo upload/submit expiration is removed; the existing
 `in_progress_ttl` setting instead bounds GPS age. Server checks serialize with
