@@ -143,6 +143,17 @@ it("player bar: Profile with level, Records with all-time stats, Activity with h
   expect(within(activity).getByText("Rejected · Photo is of a laptop screen, not the monument.")).toBeTruthy();
 });
 
+it("shows the cumulative hold-time leaderboard to players with manual refresh", async () => {
+  deny();
+  renderAs("u-alex");
+  fireEvent.click(screen.getByText("Rankings"));
+  const rankings = screen.getByLabelText("Rankings");
+  expect(within(rankings).getByText("Top 10 players by cumulative approved hold time.")).toBeTruthy();
+  expect(within(rankings).getByRole("button", { name: "Refresh" })).toBeTruthy();
+  expect(await within(rankings).findByRole("list", { name: "Cumulative hold-time leaderboard" })).toBeTruthy();
+  expect(within(rankings).getByText("Alex Rivera")).toBeTruthy();
+});
+
 it("Records shows an empty state with no history", () => {
   deny();
   renderAs("u-demo");
@@ -159,6 +170,19 @@ it("moderator bar: Profile, Queue with a pending badge, Monuments", () => {
   const queue = screen.getByLabelText("Queue");
   fireEvent.click(within(queue).getByText(/Columbus Monument/));
   expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/review\//));
+});
+
+it("gives moderators an approved-visit report with filters and zero-count rows", async () => {
+  deny();
+  renderAs("u-morgan");
+  fireEvent.click(screen.getByText("Reports"));
+  const reports = screen.getByLabelText("Reports");
+  expect(within(reports).getByRole("tab", { name: "Approved visits" })).toBeTruthy();
+  expect(within(reports).getByLabelText("Monument")).toBeTruthy();
+  expect(within(reports).getByLabelText("From")).toBeTruthy();
+  expect(within(reports).getByLabelText("Through")).toBeTruthy();
+  const results = await within(reports).findByRole("list", { name: "Approved visits by monument" });
+  expect(within(results).getByText("Washington Square Arch")).toBeTruthy();
 });
 
 it("uses OpenStreetMap tiles when no CARTO key is configured (CARTO now requires one)", () => {

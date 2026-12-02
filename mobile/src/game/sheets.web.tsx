@@ -6,6 +6,13 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { devToolsEnabled } from "../backend/config";
 import { game } from "../backend/game";
+import {
+  defaultApprovedVisitRange,
+  fetchApprovedVisitReport,
+  fetchHoldTimeLeaderboard,
+  type ApprovedVisitReport,
+  type HoldTimeLeaderboard,
+} from "../backend/reports";
 import { usePhotoUrl } from "../backend/usePhotoUrl";
 import { FLAG_SHORT } from "../backend/flags";
 import { DemoTools } from "../components/DemoTools";
@@ -479,6 +486,173 @@ export function RecordsSheet({ user, now }: { user: User; now: number }) {
           })}
         </>
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sprint 5 reports and leaderboard
+// ---------------------------------------------------------------------------
+
+type LoadState<T> =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; data: T };
+
+function ApprovedVisitReportPanel() {
+  const state = useDemoState();
+  const initial = defaultApprovedVisitRange();
+  const [draftMonumentId, setDraftMonumentId] = useState("");
+  const [draftStartDate, setDraftStartDate] = useState(initial.startDate);
+  const [draftEndDate, setDraftEndDate] = useState(initial.endDate);
+  const [query, setQuery] = useState({ monumentId: null as string | null, ...initial });
+  const [request, setRequest] = useState(0);
+  const [result, setResult] = useState<LoadState<ApprovedVisitReport>>({ status: "loading" });
+
+  useEffect(() => {
+    let live = true;
+    setResult({ status: "loading" });
+    void fetchApprovedVisitReport(query).then((next) => {
+      if (!live) return;
+      setResult(next.ok ? { status: "ready", data: next.data } : { status: "error", message: next.message });
+    });
+    return () => { live = false; };
+  }, [query, request]);
+
+  const run = () => {
+    const next = { monumentId: draftMonumentId || null, startDate: draftStartDate, endDate: draftEndDate };
+    if (next.monumentId === query.monumentId && next.startDate === query.startDate && next.endDate === query.endDate) {
+      setRequest((value) => value + 1);
+    } else {
+      setQuery(next);
+    }
+  };
+
+  const total = result.status === "ready"
+    ? result.data.rows.reduce((sum, row) => sum + row.approvedCount, 0)
+    : 0;
+
+  return (
+    <div>
+      <div className="mc-sub">Approved captures by submission date. Dates use New York time and repeat visits count separately.</div>
+      <form className="mc-report-form" onSubmit={(event) => { event.preventDefault(); run(); }}>
+        <label>
+          Monument
+          <select value={draftMonumentId} onChange={(event) => setDraftMonumentId(event.target.value)}>
+            <option value="">All monuments</option>
+            {[...state.monuments].sort((a, b) => a.name.localeCompare(b.name)).map((monument) => (
+              <option key={monument.id} value={monument.id}>{monument.name}{monument.active ? "" : " (inactive)"}</option>
+            ))}
+          </select>
+        </label>
+        <div className="mc-report-dates">
+          <label>
+            From
+            <input type="date" required value={draftStartDate} onChange={(event) => setDraftStartDate(event.target.value)} />
+          </label>
+          <label>
+            Through
+            <input type="date" required value={draftEndDate} onChange={(event) => setDraftEndDate(event.target.value)} />
+          </label>
+        </div>
+        <button type="submit" className="mc-cta" disabled={result.status === "loading"}>
+          {result.status === "loading" ? "Loading…" : "Run report"}
+        </button>
+      </form>
+
+      {result.status === "loading" ? (
+        <Empty title="Loading report…" body="Counting approved visits on the server." />
+      ) : result.status === "error" ? (
+        <div className="mc-notice bad" role="alert">
+          {result.message}
+          <button type="button" className="mc-small-btn" onClick={() => setRequest((value) => value + 1)}>Retry</button>
+        </div>
+      ) : result.data.rows.length === 0 ? (
+        <Empty title="No monuments found" body="There are no monuments available for this report." />
+      ) : (
+        <>
+          <div className="mc-report-summary">
+            <b>{total}</b>
+            <span>{total === 1 ? "approved visit" : "approved visits"} · {result.data.startDate} through {result.data.endDate}</span>
+          </div>
+          <ul className="mc-list" aria-label="Approved visits by monument">
+            {result.data.rows.map((row) => (
+              <li key={row.monumentId}>
+                <div className="ic">🏛️</div>
+                <div><b>{row.monumentName}</b><small>{row.active ? "Active" : "Inactive"}</small></div>
+                <div className="mc-report-count" aria-label={`${row.approvedCount} approved visits`}>{row.approvedCount}</div>
+              </li>
+            ))}
+          </ul>
+          <div className="mc-hint">Generated {new Date(result.data.generatedAt).toLocaleString()}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function HoldTimeLeaderboardPanel({ user }: { user: User }) {
+  const [request, setRequest] = useState(0);
+  const [result, setResult] = useState<LoadState<HoldTimeLeaderboard>>({ status: "loading" });
+
+  useEffect(() => {
+    let live = true;
+    setResult({ status: "loading" });
+    void fetchHoldTimeLeaderboard().then((next) => {
+      if (!live) return;
+      setResult(next.ok ? { status: "ready", data: next.data } : { status: "error", message: next.message });
+    });
+    return () => { live = false; };
+  }, [request]);
+
+  return (
+    <div>
+      <div className="mc-report-head">
+        <div className="mc-sub">Top 10 players by cumulative approved hold time.</div>
+        <button type="button" className="mc-small-btn" onClick={() => setRequest((value) => value + 1)} disabled={result.status === "loading"}>
+          Refresh
+        </button>
+      </div>
+      {result.status === "loading" ? (
+        <Empty title="Loading leaderboard…" body="Adding completed and active hold time." />
+      ) : result.status === "error" ? (
+        <div className="mc-notice bad" role="alert">
+          {result.message}
+          <button type="button" className="mc-small-btn" onClick={() => setRequest((value) => value + 1)}>Retry</button>
+        </div>
+      ) : result.data.entries.length === 0 ? (
+        <Empty title="No hold time yet" body="The rankings begin after the first capture is approved." />
+      ) : (
+        <>
+          <ol className="mc-leaderboard" aria-label="Cumulative hold-time leaderboard">
+            {result.data.entries.map((entry) => (
+              <li key={entry.playerId} className={entry.playerId === user.id ? "you" : ""}>
+                <span className="mc-rank">{entry.rank}</span>
+                <span><b>{entry.displayName}</b>{entry.playerId === user.id ? <small>You</small> : null}</span>
+                <strong>{formatDuration(entry.totalHoldSeconds * 1000)}</strong>
+              </li>
+            ))}
+          </ol>
+          <div className="mc-hint">As of {new Date(result.data.asOf).toLocaleString()}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function InsightsSheet({ user }: { user: User }) {
+  const isModerator = user.role === "moderator";
+  const [tab, setTab] = useState<"visits" | "leaderboard">(isModerator ? "visits" : "leaderboard");
+  return (
+    <div>
+      <h2>{isModerator ? "Reports" : "Rankings"}</h2>
+      {isModerator ? (
+        <div className="mc-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === "visits"} className={tab === "visits" ? "on" : ""} onClick={() => setTab("visits")}>Approved visits</button>
+          <button type="button" role="tab" aria-selected={tab === "leaderboard"} className={tab === "leaderboard" ? "on" : ""} onClick={() => setTab("leaderboard")}>Leaderboard</button>
+        </div>
+      ) : null}
+      {tab === "visits" ? <ApprovedVisitReportPanel /> : <HoldTimeLeaderboardPanel user={user} />}
     </div>
   );
 }

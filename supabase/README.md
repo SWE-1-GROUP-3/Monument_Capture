@@ -35,6 +35,14 @@ with `rpc()` (added from Stage 1 on).
 
 Add a row here whenever you run a new migration against the hosted project.
 
+## Pending application
+
+Apply these in order before deploying the matching app changes, then move them
+to the applied table above with the date they were run:
+
+- `20261201020000_approved_visit_report.sql`
+- `20261201030000_hold_time_leaderboard.sql`
+
 ## Applying migrations to the hosted project
 
 Run every file in `migrations/` **in filename order**, once each:

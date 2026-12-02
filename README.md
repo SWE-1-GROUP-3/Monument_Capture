@@ -45,6 +45,21 @@ for a fixed time; holding monuments is the win condition.
 | 4 | Photos to Supabase Storage, submitting, moderator approve/reject and review queue | Aayush | Done |
 | 5 | Moderators manage monuments and can end a hold early | Yuming | Done |
 
+## Sprint 5 reports
+
+- **Approved-visit report (US-20):** moderators can filter by monument and a
+  submission-date range interpreted in `America/New_York`. Every approved
+  capture counts, including repeat visits, and monuments with no matching
+  visits remain visible with a zero count.
+- **Cumulative hold-time leaderboard:** every signed-in user can view the top
+  10 players ranked by total approved hold time. Active holds accrue through
+  the database clock, ended-early holds stop at release, and the interface has
+  an explicit refresh action.
+
+These features require the two pending migrations listed in
+[`supabase/README.md`](supabase/README.md) to be applied before the matching app
+commit is merged to `main` and deployed.
+
 ## Running the app
 
 Needs Node.js 22.13+ (22.x), 24.3+ or 26+.

@@ -128,6 +128,34 @@ export const GAME_CSS = `
 .mc-notice.ok{background:${c.primarySoft};color:${c.brandDark}}
 .mc-notice.bad{background:${c.dangerSoft};color:${c.danger}}
 
+.mc-report-form{display:grid;gap:10px;margin-top:14px}
+.mc-report-form label{display:grid;gap:4px;color:${c.muted};font-size:12px;font-weight:700}
+.mc-report-form select,.mc-report-form input{width:100%;border:2px solid ${c.line};border-radius:12px;background:#fff;color:${c.ink};padding:9px 10px;font:inherit}
+.mc-report-form select:focus,.mc-report-form input:focus{outline:3px solid ${c.primarySoft};border-color:${c.brand}}
+.mc-report-dates{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mc-report-summary{display:flex;align-items:center;gap:10px;background:${c.tile};border-radius:16px;padding:12px 14px;margin-top:14px}
+.mc-report-summary b{font-size:28px;color:${c.brand}}
+.mc-report-summary span{font-size:13px;color:${c.muted}}
+.mc-report-count{margin-left:auto;min-width:42px;text-align:center;font-size:24px;font-weight:800;color:${c.brand}}
+.mc-report-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px}
+.mc-notice .mc-small-btn{display:block;margin-top:8px}
+.mc-leaderboard{list-style:none;margin:12px 0 0;padding:0;counter-reset:none}
+.mc-leaderboard li{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:10px;padding:10px;border-bottom:1px solid ${c.line};border-radius:12px}
+.mc-leaderboard li.you{background:${c.mineSoft}}
+.mc-leaderboard li>span:nth-child(2) b{display:block}
+.mc-leaderboard li small{display:block;color:${c.mine};font-size:11px;font-weight:800}
+.mc-leaderboard strong{font-size:15px;white-space:nowrap}
+.mc-rank{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:${c.tile};font-weight:800}
+.mc-leaderboard li:nth-child(1) .mc-rank{background:#ffe08a}
+.mc-leaderboard li:nth-child(2) .mc-rank{background:#dce5e8}
+.mc-leaderboard li:nth-child(3) .mc-rank{background:#e8b58f}
+
+@media (max-width:420px){
+  .mc-report-dates{grid-template-columns:1fr}
+  .mc-tab{font-size:11px}
+  .mc-tab .mc-round,.mc-avatar{width:56px;height:56px}
+}
+
 @media (prefers-reduced-motion: reduce){
   .mc-mon,.mc-me .pulse{animation:none}
   .mc-sheet,.mc-scrim{transition:none}
