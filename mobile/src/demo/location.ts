@@ -51,7 +51,7 @@ export async function getCapturePosition(): Promise<PositionResult> {
           timer = setTimeout(() => reject(new Error("timeout")), TIMEOUT_MS);
         }),
       ]);
-      if (!Number.isFinite(location.timestamp) || location.timestamp < requestedAt || Math.floor(location.timestamp) > Date.now()) {
+      if (!Number.isFinite(location.timestamp) || location.timestamp < requestedAt - 2 * 60_000 || Math.floor(location.timestamp) > Date.now()) {
         return { ok: false, code: "unavailable", message: "That GPS reading is stale. Retry for a fresh location." };
       }
       return {
