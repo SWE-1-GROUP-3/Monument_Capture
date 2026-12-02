@@ -9,6 +9,7 @@
 import { formatDistance, formatRemaining, type MonumentInput, RuleError, validateMonument } from "../demo/rules";
 import { demo, demoNow, getDemoState } from "../demo/store";
 import type { PlayerPosition } from "../features/capture/types";
+import { MAX_PHOTO_BYTES } from "../demo/photoValidation";
 import { backendMode } from "./config";
 import { refreshMap } from "./mapSync";
 import { getSupabase } from "./supabaseClient";
@@ -69,6 +70,10 @@ export function startRefusalMessage(r: StartRefusal, now = demoNow()): string {
 
 export function submitRefusalMessage(code: string): string {
   switch (code) {
+    case "stale_position":
+      return "Your GPS reading is stale or ahead of the server clock. Check your device clock and retry for a fresh location.";
+    case "gps_required":
+      return "A fresh location is required. Reload the application and retry.";
     case "expired":
       return "Your check-in expired before the photo was submitted. Check in again at the monument.";
     case "not_in_progress":
@@ -134,11 +139,109 @@ export function capturePhotoPath(playerId: string, captureId: string) {
 
 /** A photo from the camera or picker (a JPEG data URL) as an uploadable file. */
 export async function photoToJpegBlob(photoUri: string): Promise<Blob> {
-  const blob = await (await fetch(photoUri)).blob();
+  const response = await fetch(photoUri);
+  if (!response.ok) throw new Error("That photo could not be read. Select it again.");
+  const blob = await response.blob();
   if (blob.type !== "image/jpeg") {
     throw new Error("That photo couldn't be prepared for upload. Take it again with the camera.");
   }
+  if (blob.size > MAX_PHOTO_BYTES) throw new Error("That photo is too large. The maximum is 5 MB.");
+  const header = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+  if (header[0] !== 0xff || header[1] !== 0xd8 || header[2] !== 0xff) throw new Error("Choose a valid JPEG (.jpg) photo.");
   return blob;
+}
+
+const submissions = new Map<string, Promise<Result>>();
+
+async function submitPhoto(captureId: string, photoUri: string): Promise<Result> {
+  const playerId = getDemoState().sessionUserId;
+  if (!playerId) return { ok: false, message: "Sign in first." };
+  const current = () => {
+    if (getDemoState().sessionUserId !== playerId) throw new Error("Account changed. Sign in to the original account to retry this draft.");
+  };
+  try {
+    const { getCapturePosition } = await import("../demo/location");
+    const blob = await photoToJpegBlob(photoUri);
+    current();
+    if (backendMode === "local") {
+      const location = await getCapturePosition();
+      current();
+      if (!location.ok) return location;
+      const capture = getDemoState().captures.find((c) => c.id === captureId && c.playerId === playerId);
+      if (!capture) return { ok: false, message: submitRefusalMessage("not_found") };
+      const check = demo.checkEligibility(capture.monumentId, playerId, location.position);
+      if (!check.ok) return { ok: false, message: check.message };
+      demo.submitPhoto(captureId, photoUri);
+      demo.clearCapturePhoto(captureId);
+      return { ok: true };
+    }
+    const client = getSupabase();
+    const local = getDemoState().captures.find((c) => c.id === captureId && c.playerId === playerId && c.source !== "server");
+    if (local) {
+      const location = await getCapturePosition();
+      current();
+      if (!location.ok) return location;
+      const started = await game.startCapture(local.monumentId, location.position, false);
+      current();
+      if (!started.ok) return started;
+      captureId = started.captureId;
+      demo.saveCapturePhoto(captureId, photoUri);
+      demo.cancelCapture(local.id);
+      demo.clearCapturePhoto(local.id);
+    }
+    // Reconcile uncertain earlier submissions before any upload. RLS scopes this read.
+    const existing = await client.from("captures").select("status").eq("id", captureId).eq("player_id", playerId).maybeSingle();
+    current();
+    if (existing.error) throw new Error(existing.error.message);
+    if (!existing.data) return { ok: false, message: submitRefusalMessage("not_found") };
+    if (["pending", "approved"].includes(existing.data.status)) {
+      demo.clearCapturePhoto(captureId);
+      await refreshMap({ afterCurrent: true });
+      return { ok: true };
+    }
+    if (existing.data.status !== "in_progress") return { ok: false, message: submitRefusalMessage("not_in_progress") };
+    const storage = client.storage.from(PHOTO_BUCKET);
+    const filename = `${captureId}.jpg`;
+    const hasPhoto = async () => {
+      const listed = await storage.list(playerId, { search: filename, limit: 100 });
+      if (listed.error) throw new Error(listed.error.message);
+      return (listed.data ?? []).some((o) => o.name === filename);
+    };
+    if (!await hasPhoto()) {
+      current();
+      // Once attempted, the immutable object may exist even if its response is lost.
+      demo.saveCapturePhoto(captureId, photoUri, true);
+      const upload = await storage.upload(capturePhotoPath(playerId, captureId), blob, { contentType: "image/jpeg", upsert: false });
+      current();
+      // Even an upload error can mean the response was lost after storing the object.
+      if (upload.error && !await hasPhoto()) {
+        demo.saveCapturePhoto(captureId, photoUri, false);
+        throw new Error(upload.error.message);
+      }
+    }
+    current();
+    demo.saveCapturePhoto(captureId, photoUri, true);
+    // Acquire GPS after uploading, so a slow upload does not age the fix.
+    const location = await getCapturePosition();
+    current();
+    if (!location.ok) return location;
+    const position = location.position;
+    const { data, error } = await client.rpc("submit_capture", {
+      p_capture_id: captureId, p_latitude: position.latitude, p_longitude: position.longitude,
+      p_accuracy_m: position.accuracyMeters,
+      p_position_at: new Date(position.timestampMs!).toISOString(),
+    });
+    current();
+    if (error) throw new Error(error.message);
+    if (!data || typeof data.ok !== "boolean") throw new Error("The server did not confirm submission. Retry to check its status.");
+    if (!data.ok) return { ok: false, code: data.code, message: ["bad_position", "inaccurate", "too_far", "monument_unavailable", "held", "held_by_you", "already_pending", "not_a_player"].includes(data.code)
+      ? startRefusalMessage(data) : submitRefusalMessage(data.code) };
+    demo.clearCapturePhoto(captureId);
+    await refreshMap({ afterCurrent: true });
+    return { ok: true };
+  } catch (e) {
+    return failure(e, "Could not submit the capture. Your draft is saved; retry when connected.");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -184,40 +287,13 @@ export const game = {
    * function), then asks the server to submit the capture for review. The
    * server checks the photo is really there before accepting.
    */
-  async submitCapture(captureId: string, photoUri: string): Promise<Result> {
-    if (backendMode === "local") {
-      try {
-        demo.submitPhoto(captureId, photoUri);
-        return { ok: true };
-      } catch (e) {
-        return failure(e, "Could not submit the capture.");
-      }
-    }
-    const playerId = getDemoState().sessionUserId;
-    if (!playerId) return { ok: false, message: "Sign in first." };
-    try {
-      const client = getSupabase();
-      const blob = await photoToJpegBlob(photoUri);
-      const upload = await client.storage
-        .from(PHOTO_BUCKET)
-        .upload(capturePhotoPath(playerId, captureId), blob, { contentType: "image/jpeg", upsert: false });
-      // A retry after a failed submit finds the photo already there: that's fine.
-      if (upload.error && !/exists|duplicate/i.test(upload.error.message)) {
-        throw new Error(
-          /row-level security|unauthori[sz]ed|403/i.test(upload.error.message)
-            ? submitRefusalMessage("expired")
-            : upload.error.message,
-        );
-      }
-      const { data, error } = await client.rpc("submit_capture", { p_capture_id: captureId });
-      if (error) throw new Error(error.message);
-      const reply = data as { ok: true } | { ok: false; code: string };
-      await refreshMap({ afterCurrent: true });
-      if (!reply.ok) return { ok: false, code: reply.code, message: submitRefusalMessage(reply.code) };
-      return { ok: true };
-    } catch (e) {
-      return failure(e, "Could not submit the capture.");
-    }
+  submitCapture(captureId: string, photoUri: string): Promise<Result> {
+    const key = `${getDemoState().sessionUserId}:${captureId}`;
+    const pending = submissions.get(key);
+    if (pending) return pending;
+    const request = submitPhoto(captureId, photoUri).finally(() => submissions.delete(key));
+    submissions.set(key, request);
+    return request;
   },
 
   /**

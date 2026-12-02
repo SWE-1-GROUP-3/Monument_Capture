@@ -29,6 +29,15 @@ values
   ('00000000-0000-0000-0000-00000000c003', (select id from public.monuments where slug = 'grant'),
    '00000000-0000-0000-0000-0000000000a2', 'in_progress', 40.8134, -73.9631, 8, 10, null, now() - interval '11 minutes', null);
 
+-- Use the fresh-GPS submission signature; the old route is separately tested.
+create function pg_temp.submit(id uuid) returns jsonb language sql as $$
+  select public.submit_capture(id,
+    (select reported_latitude from public.captures where captures.id = $1),
+    (select reported_longitude from public.captures where captures.id = $1),
+    8, clock_timestamp())
+$$;
+grant execute on function pg_temp.submit(uuid) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- Upload rules (as Player One)
 -- ---------------------------------------------------------------------------
@@ -48,7 +57,7 @@ select throws_ok($$ insert into storage.objects (bucket_id, name) values
   ('capture-photos', '00000000-0000-0000-0000-0000000000a1/anything.jpg') $$,
   '42501', null, 'cannot upload a file that is not a capture photo');
 
-select is(public.submit_capture('00000000-0000-0000-0000-00000000c001') ->> 'code', 'photo_missing',
+select is(pg_temp.submit('00000000-0000-0000-0000-00000000c001') ->> 'code', 'photo_missing',
   'submitting before the photo is uploaded is refused');
 
 select lives_ok($$ insert into storage.objects (bucket_id, name) values
@@ -76,18 +85,18 @@ select is((select count(*)::int from storage.objects where metadata is null), 1,
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
-create temp table s1 as select public.submit_capture('00000000-0000-0000-0000-00000000c001') as r;
+create temp table s1 as select pg_temp.submit('00000000-0000-0000-0000-00000000c001') as r;
 select is((select r ->> 'ok' from s1), 'true', 'with the photo in place, the capture is submitted');
-select is(public.submit_capture('00000000-0000-0000-0000-00000000c001') ->> 'code', 'not_in_progress',
-  'a capture cannot be submitted twice');
-select is(public.submit_capture('00000000-0000-0000-0000-00000000c003') ->> 'code', 'not_found',
+select is(pg_temp.submit('00000000-0000-0000-0000-00000000c001') ->> 'ok', 'true',
+  'retry acknowledges the same pending capture without duplicating it');
+select is(pg_temp.submit('00000000-0000-0000-0000-00000000c003') ->> 'code', 'not_found',
   'a player cannot submit someone else''s capture');
 reset role;
 
 select is((select status::text from public.captures where id = '00000000-0000-0000-0000-00000000c001'), 'pending', 'it is now pending');
 select is((select photo_path from public.captures where id = '00000000-0000-0000-0000-00000000c001'),
   '00000000-0000-0000-0000-0000000000a1/00000000-0000-0000-0000-00000000c001.jpg', 'with the server-decided photo path');
-select ok((select submitted_at = now() from public.captures where id = '00000000-0000-0000-0000-00000000c001'), 'and a submission time');
+select ok((select submitted_at between now() and clock_timestamp() from public.captures where id = '00000000-0000-0000-0000-00000000c001'), 'and a submission time');
 
 -- After submitting, uploading again is no longer possible.
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
@@ -100,19 +109,19 @@ reset role;
 -- Expired: Player Two's check-in is 11 minutes old.
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
 set local role authenticated;
-select throws_ok($$ insert into storage.objects (bucket_id, name) values
+select lives_ok($$ insert into storage.objects (bucket_id, name) values
   ('capture-photos', '00000000-0000-0000-0000-0000000000a2/00000000-0000-0000-0000-00000000c003.jpg') $$,
-  '42501', null, 'no upload after the photo window closed');
-select is(public.submit_capture('00000000-0000-0000-0000-00000000c003') ->> 'code', 'expired', 'and no submission either');
+  'unfinished capture can receive its initial photo after 11 minutes');
+select is(pg_temp.submit('00000000-0000-0000-0000-00000000c003') ->> 'ok', 'true', 'fresh GPS permits completing an old unfinished capture');
 
 -- ---------------------------------------------------------------------------
 -- Reading photos
 -- ---------------------------------------------------------------------------
-select is((select count(*)::int from storage.objects where bucket_id = 'capture-photos'), 0, 'another player cannot see Player One''s photo');
+select is((select count(*)::int from storage.objects where bucket_id = 'capture-photos'), 1, 'another player sees only their own photo');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select is((select count(*)::int from storage.objects where bucket_id = 'capture-photos'), 1, 'the player can see their own');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
-select is((select count(*)::int from storage.objects where bucket_id = 'capture-photos'), 1, 'a moderator can see it');
+select is((select count(*)::int from storage.objects where bucket_id = 'capture-photos'), 2, 'a moderator can see both photos');
 reset role;
 
 select is(has_function_privilege('anon', 'public.submit_capture(uuid)', 'execute'), false, 'signed-out visitors cannot submit');

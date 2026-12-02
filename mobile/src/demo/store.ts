@@ -167,6 +167,18 @@ export const demo = {
     setState(backendMode === "supabase" ? changeServerAccount(state, null) : { ...state, sessionUserId: null });
   },
 
+  /** Saves only the signed-in player's selected photo; survives map refreshes. */
+  saveCapturePhoto(captureId: string, uri: string, uploaded = false, expectedPlayerId = state.sessionUserId) {
+    const playerId = state.sessionUserId;
+    if (!playerId || playerId !== expectedPlayerId) return;
+    const capturePhotos = (state.capturePhotos ?? []).filter((p) => p.playerId !== playerId || p.captureId !== captureId);
+    setState({ ...state, capturePhotos: [...capturePhotos, { playerId, captureId, uri, uploaded }] });
+  },
+  clearCapturePhoto(captureId: string) {
+    setState({ ...state, capturePhotos: (state.capturePhotos ?? []).filter((p) =>
+      p.playerId !== state.sessionUserId || p.captureId !== captureId) });
+  },
+
   // ----- Capture flow -----
   checkEligibility(monumentId: string, playerId: string, position: PlayerPosition) {
     return rules.checkCaptureEligibility(state, monumentId, playerId, position, demoNow());

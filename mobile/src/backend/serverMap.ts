@@ -168,7 +168,7 @@ export function toCapture(c: ServerCapture): Capture {
     startedAt: Date.parse(c.started_at),
     submittedAt: c.submitted_at ? Date.parse(c.submitted_at) : null,
     flags: c.flags ?? [],
-    expiresAt: c.expires_at ? Date.parse(c.expires_at) : undefined,
+    // Initial photo selection has no deadline; holds still expire independently.
   };
 }
 
@@ -250,6 +250,14 @@ export function applyServerMap(state: DemoState, map: ServerMap, sentAt: number,
       }
     }
     if (c.player_name) learn({ id: c.player_id, name: c.player_name, email: "", role: "player" });
+  }
+
+  // Keep unfinished local drafts separate from server captures, including legacy slugs.
+  const idsBySlug = new Map(map.monuments.map((m) => [m.slug, m.id]));
+  for (const c of state.captures) {
+    if (c.source !== "server" && c.status === "in_progress" && c.playerId === state.sessionUserId && !captures.has(c.id)) {
+      captures.set(c.id, { ...c, monumentId: idsBySlug.get(c.monumentId) ?? c.monumentId });
+    }
   }
 
   // Keep the users we already know (the signed-in player has email and role);

@@ -1,3 +1,5 @@
+import { checkPickedFile } from "./photoValidation";
+export { checkPickedFile } from "./photoValidation";
 import * as ImagePicker from "expo-image-picker";
 
 const MAX_SIDE = 960;
@@ -13,7 +15,7 @@ export async function preparePhoto(uri: string): Promise<string> {
     await img.decode();
   } catch {
     // Whatever the file claims to be, the browser can't show it as a picture.
-    throw new Error("That file isn't a photo. Choose a JPG, PNG or HEIC image of the monument.");
+    throw new Error("That file isn't a photo. Choose a JPEG (.jpg) image of the monument.");
   }
   try {
     const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
@@ -42,7 +44,7 @@ export async function pickPhoto(source: PhotoSource): Promise<string | null> {
   } catch (e) {
     // The picker rejects non-image files itself; reword its message for players.
     if (e instanceof Error && /unsupported file type/i.test(e.message)) {
-      throw new Error("That file isn't a photo. Choose a JPG, PNG or HEIC image of the monument.");
+      throw new Error("That file isn't a photo. Choose a JPEG (.jpg) image of the monument.");
     }
     throw new Error("Couldn't read that file. Try a different photo.");
   }
@@ -50,17 +52,4 @@ export async function pickPhoto(source: PhotoSource): Promise<string | null> {
   if (!asset?.uri) return null;
   checkPickedFile(asset);
   return preparePhoto(asset.uri);
-}
-
-const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
-
-/** Rejects files that aren't images or are too big to handle. */
-export function checkPickedFile(asset: { mimeType?: string | null; fileSize?: number | null; uri: string }) {
-  const type = asset.mimeType ?? (asset.uri.startsWith("data:") ? asset.uri.slice(5, asset.uri.indexOf(";")) : "");
-  if (type && !type.startsWith("image/")) {
-    throw new Error("That file isn't a photo. Choose a JPG, PNG or HEIC image of the monument.");
-  }
-  if (asset.fileSize && asset.fileSize > MAX_UPLOAD_BYTES) {
-    throw new Error("That photo is too large (over 15 MB). Choose a smaller one.");
-  }
 }

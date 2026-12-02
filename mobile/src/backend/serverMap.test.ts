@@ -85,14 +85,14 @@ describe("applying the server map", () => {
     expect(second.reviews).toHaveLength(0);
   });
 
-  it("replaces local leftovers with the server's authoritative copy", () => {
+  it("keeps only the current player's unfinished local drafts alongside server data", () => {
     const base = world();
     base.captures = [
       { id: "local-1", monumentId: "m1", playerId: ME, status: "in_progress", distanceMeters: 5, accuracyMeters: 5,
         simulatedPosition: false, photoUri: "", startedAt: T0, submittedAt: null },
     ];
     const next = applyServerMap(base, map([monument("m1")]), T0, T0);
-    expect(next.captures).toEqual([]);
+    expect(next.captures.map((c) => c.id)).toEqual(["local-1"]);
   });
 
   it("hides nothing a moderator should see: inactive monuments come through marked inactive", () => {
@@ -104,7 +104,7 @@ describe("applying the server map", () => {
 });
 
 describe("own captures and settings", () => {
-  it("brings in the player's captures with flags, photo marker, expiry and review", () => {
+  it("brings in the player's captures with flags, photo marker and review, without an initial photo deadline", () => {
     const next = applyServerMap(world(), {
       ...map([monument("m1")]),
       settings: { lock_duration_s: 3600, max_accuracy_m: 50, in_progress_ttl_s: 600 },
@@ -119,8 +119,9 @@ describe("own captures and settings", () => {
     }, T0, T0);
     expect(next.captures).toEqual([expect.objectContaining({
       id: "c1", status: "rejected", distanceMeters: 42, accuracyMeters: 7, flags: ["exact_pin"],
-      photoUri: `storage:${ME}/c1.jpg`, expiresAt: T0 + 540_000,
+      photoUri: `storage:${ME}/c1.jpg`,
     })]);
+    expect(next.captures[0]?.expiresAt).toBeUndefined();
     expect(next.reviews).toEqual([expect.objectContaining({ captureId: "c1", decision: "rejected", reason: "Blurry", moderatorId: "mod-1" })]);
     expect(next.users.find((u) => u.id === "mod-1")).toMatchObject({ name: "Mod", role: "moderator" });
     expect(next.serverSettings).toEqual({ lockDurationMs: 3_600_000, maxAccuracyM: 50, inProgressTtlMs: 600_000 });

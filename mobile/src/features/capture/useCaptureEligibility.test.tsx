@@ -36,6 +36,7 @@ describe("capture eligibility location flow", () => {
   it("allows capture when an accurate position is inside the radius", async () => {
     vi.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValue(grantedPermission);
     vi.mocked(Location.getCurrentPositionAsync).mockResolvedValue({
+      get timestamp() { return Date.now(); },
       coords: { latitude: arch.latitude, longitude: arch.longitude, accuracy: 8 },
     } as Location.LocationObject);
     const { result } = renderHook(() => useCaptureEligibility("washington-arch", "u-priya"));
@@ -49,6 +50,7 @@ describe("capture eligibility location flow", () => {
   it("blocks capture when the player is outside the radius", async () => {
     vi.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValue(grantedPermission);
     vi.mocked(Location.getCurrentPositionAsync).mockResolvedValue({
+      get timestamp() { return Date.now(); },
       coords: { latitude: 40.74, longitude: -74.01, accuracy: 10 },
     } as Location.LocationObject);
     const { result } = renderHook(() => useCaptureEligibility("washington-arch", "u-priya"));
@@ -62,6 +64,7 @@ describe("capture eligibility location flow", () => {
   it("asks for a retry when the position is not accurate enough", async () => {
     vi.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValue(grantedPermission);
     vi.mocked(Location.getCurrentPositionAsync).mockResolvedValue({
+      get timestamp() { return Date.now(); },
       coords: { latitude: arch.latitude, longitude: arch.longitude, accuracy: 80 },
     } as Location.LocationObject);
     const { result } = renderHook(() => useCaptureEligibility("washington-arch", "u-priya"));
@@ -86,6 +89,7 @@ describe("capture eligibility location flow", () => {
   it("blocks capture of a monument that is still locked to another player", async () => {
     vi.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValue(grantedPermission);
     vi.mocked(Location.getCurrentPositionAsync).mockResolvedValue({
+      get timestamp() { return Date.now(); },
       coords: { latitude: 40.7744, longitude: -73.9703, accuracy: 8 },
     } as Location.LocationObject);
     const { result } = renderHook(() => useCaptureEligibility("bethesda", "u-priya"));

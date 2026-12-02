@@ -13,6 +13,8 @@ vi.mock("./config", () => ({
   supabasePublishableKey: "sb_publishable_test",
 }));
 
+vi.mock("../demo/location", () => ({ getCapturePosition: vi.fn(async () => ({ ok: true, simulated: false, position: { latitude: 40.7744, longitude: -73.9703, accuracyMeters: 8, timestampMs: Date.now() } })) }));
+
 const emptyState = { server_now: new Date().toISOString(), monuments: [], my_captures: [] };
 const position = { latitude: 40.7745, longitude: -73.9703, accuracyMeters: 8, timestampMs: Date.now() };
 
@@ -61,9 +63,11 @@ const JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP/////////
 
 function fakeStorageClient(uploadError: { message: string } | null, submitReply: unknown) {
   const upload = vi.fn(async () => ({ data: uploadError ? null : { path: "p" }, error: uploadError }));
-  const from = vi.fn(() => ({ upload }));
+  const list = vi.fn(async () => ({ data: /exists|duplicate/i.test(uploadError?.message ?? "") ? [{ name: "c1.jpg" }] : [], error: null }));
+  const from = vi.fn(() => ({ upload, list }));
+  const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { status: "in_progress" }, error: null }) };
   const rpc = vi.fn(async (name: string) => ({ data: name === "submit_capture" ? submitReply : emptyState, error: null }));
-  __setSupabaseForTests({ rpc, storage: { from } } as unknown as SupabaseClient);
+  __setSupabaseForTests({ rpc, from: () => query, storage: { from } } as unknown as SupabaseClient);
   return { upload, from, rpc };
 }
 
@@ -77,19 +81,19 @@ describe("submitting a capture against Supabase", () => {
     expect(from).toHaveBeenCalledWith("capture-photos");
     expect(upload).toHaveBeenCalledWith("u1/c1.jpg", expect.anything(), { contentType: "image/jpeg", upsert: false });
     expect((upload.mock.calls[0] as unknown as [string, Blob])[1].type).toBe("image/jpeg");
-    expect(rpc).toHaveBeenCalledWith("submit_capture", { p_capture_id: "c1" });
+    expect(rpc).toHaveBeenCalledWith("submit_capture", expect.objectContaining({ p_capture_id: "c1", p_accuracy_m: 8, p_position_at: expect.any(String) }));
   });
 
   it("a retry finds the photo already uploaded and still submits", async () => {
     const { rpc } = fakeStorageClient({ message: "The resource already exists" }, { ok: true });
     expect(await game.submitCapture("c1", JPEG)).toEqual({ ok: true });
-    expect(rpc).toHaveBeenCalledWith("submit_capture", { p_capture_id: "c1" });
+    expect(rpc).toHaveBeenCalledWith("submit_capture", expect.objectContaining({ p_capture_id: "c1", p_accuracy_m: 8, p_position_at: expect.any(String) }));
   });
 
-  it("an upload refused by Storage policy means the check-in expired", async () => {
+  it("an upload refused by Storage policy is not reported as successful", async () => {
     const { rpc } = fakeStorageClient({ message: "new row violates row-level security policy" }, { ok: true });
     const result = await game.submitCapture("c1", JPEG);
-    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/expired/) });
+    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/row-level security/) });
     expect(rpc).not.toHaveBeenCalledWith("submit_capture", expect.anything());
   });
 

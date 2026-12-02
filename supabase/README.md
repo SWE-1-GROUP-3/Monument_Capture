@@ -77,3 +77,16 @@ concurrency tests: many sessions approving different captures of the same
 monument at the same instant, first straight against the constraint and then
 as many different moderators through `decide_capture()`. Both must leave
 exactly one holder; the second must also produce no errors or deadlocks.
+
+## Pending review: capture submission recovery
+
+`20261202000000_capture_submission_recovery.sql` has only been tested in a
+local disposable database. Do **not** treat it as applied to MN Capture.
+Coordinate its deployment with the frontend; old one-argument `submit_capture`
+requests return `gps_required`. The new five-argument RPC takes the capture ID,
+latitude, longitude, accuracy and GPS fix timestamp. No tables or hold deadlines
+change. Initial-photo upload/submit expiration is removed; the existing
+`in_progress_ttl` setting instead bounds GPS age. Server checks serialize with
+moderator approval using monument-first locks, and pending/approved retries are
+idempotent. Same-monument start retries return the existing unfinished capture.
+The local runner now also checks 12 concurrent submission retries.

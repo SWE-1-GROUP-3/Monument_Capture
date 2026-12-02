@@ -113,3 +113,59 @@ npm test                       # Vitest
 cd ..
 supabase/local/run_local.sh    # database tests on a local Postgres (see supabase/README.md)
 ```
+
+## Capture submission and recovery (US-05 / US-06 / US-09)
+
+The photo step is an unfinished draft, not a submitted claim or a monument hold.
+Selected JPEG photos are saved in the browser cache under the signed-in player's
+ID and capture ID. Returning to Capture or refreshing restores the photo. If
+browser storage is full/blocked the screen warns you to keep the page open.
+Native file URIs and browser caches are device-local; clearing site data removes
+local photos. The server still owns the capture's status.
+
+- Select a JPEG no larger than **5 MiB (5,242,880 bytes)**. Other formats are
+  rejected before image conversion. Storage's private bucket also limits MIME
+  type and size; browsers cannot overwrite an uploaded evidence photo.
+- There is **no initial-photo deadline**. Unfinished work may be resumed later,
+  but submitting it requires a new GPS fix and a currently active, unheld
+  monument. Existing one-hour approved holds and moderation rules are unchanged.
+- Submit uploads once, then requests fresh GPS (`maximumAge: 0` on Web).
+  Permission denial, timeout, stale fixes and server refusals keep the photo.
+  Retry checks the server capture and Storage before repeating operations.
+- Once upload was attempted, the photo cannot be replaced until the outcome is
+  known (Storage evidence is immutable). Cancel the capture to start over.
+- Simulation is honored only in `EXPO_PUBLIC_BACKEND=local`; Supabase capture
+  checks always request device GPS, even if demo controls are visible.
+
+### Deployment coordination
+
+`20261202000000_capture_submission_recovery.sql` is **not deployed** by this
+work. Aayush must review/apply it through the team's migration process, together
+with this frontend release. It adds the GPS arguments to `submit_capture`;
+older one-argument callers receive `gps_required`, so open clients must reload.
+It retains existing thresholds: `max_accuracy_m`, each monument's radius, and
+`in_progress_ttl` (default 10 minutes), now used as the maximum **GPS fix age**,
+not an initial-photo deadline. The frontend additionally rejects fixes older
+than its current location request. Future GPS timestamps are refused; device
+clocks must be correct. Timestamp/position remain client-asserted on the Web.
+
+### Manual verification (use a disposable/test environment for writes)
+
+1. Run the app with the documented commands above and log in as a player.
+2. Select an available monument, check location, and start/resume Capture.
+3. Select a JPEG under 5 MiB. Navigate back to the map, return to Capture, and
+   refresh: the same photo should remain. It should still work after 10 minutes.
+4. Deny GPS, report poor accuracy or move outside the radius, then submit:
+   an error should appear and the photo remain. Retry with current in-range GPS.
+5. Disconnect during upload/submission, reconnect, and retry. There should be
+   only one pending capture and one immutable photo object. Rapid double-clicks
+   must not create duplicates.
+6. Sign out and use a different account: the first player's selected photo must
+   not appear. Return to the first account to resume.
+7. PNG/HEIC and images over 5 MiB must be refused. Approval/rejection remains
+   the existing moderator workflow.
+
+For an offline UI-only check, launch with `EXPO_PUBLIC_BACKEND=local npm run web`;
+use demo accounts and simulated positions. This does not verify hosted RPCs.
+Database tests (`supabase/local/run_local.sh`) are destructive and must only run
+against a disposable local PostgreSQL/PostGIS/pgTAP database, never hosted Supabase.

@@ -10,6 +10,8 @@ export type PlayerPosition = {
   latitude: number;
   longitude: number;
   accuracyMeters: number | null;
+  /** Device time at which the GPS fix was obtained. */
+  timestampMs?: number;
 };
 
 export type ProximityEvaluation =
