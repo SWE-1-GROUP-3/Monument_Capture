@@ -20,9 +20,13 @@ describe("fresh GPS acquisition", () => {
     expect(await getCapturePosition()).toMatchObject({ ok: true, simulated: false, position: { timestampMs: expect.any(Number) } });
     expect(geo).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
   });
-  it("rejects a cached native GPS fix", async () => {
-    vi.mocked(Location.getCurrentPositionAsync).mockResolvedValue({ coords: { latitude: 40.7, longitude: -73.9, accuracy: 8 }, timestamp: Date.now() - 60000 } as never);
+  it("rejects a native GPS fix more than 2 minutes old", async () => {
+    vi.mocked(Location.getCurrentPositionAsync).mockResolvedValue({ coords: { latitude: 40.7, longitude: -73.9, accuracy: 8 }, timestamp: Date.now() - 3 * 60_000 } as never);
     expect(await getCapturePosition()).toMatchObject({ ok: false, message: expect.stringContaining("stale") });
+  });
+  it("accepts a fix stamped shortly before the request (e.g. a Chrome Sensors override)", async () => {
+    vi.mocked(Location.getCurrentPositionAsync).mockResolvedValue({ coords: { latitude: 40.7, longitude: -73.9, accuracy: 8 }, timestamp: Date.now() - 60_000 } as never);
+    expect(await getCapturePosition()).toMatchObject({ ok: true, simulated: false });
   });
   it("handles permission denial without requesting a position", async () => {
     vi.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValue({ status: "denied" } as never);
