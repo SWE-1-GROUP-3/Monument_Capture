@@ -1,5 +1,9 @@
 # Monument Capture
 
+**Group 3** · CS-GY 6063 Software Engineering I, Section 12 (Fall 2026) · Professor Raz Saremi
+
+**Team:** Bill Feng, Wei-Li (Iris) Lin, Yuming Lin, Aayush Prranav Chandrashekar, Jason Parmar
+
 A web game where players claim real-world monuments by travelling to them.
 A player starts a capture at a monument, photographs it, and a moderator
 approves or rejects it. An approved capture locks the monument to that player
@@ -8,7 +12,11 @@ for a fixed time; holding monuments is the win condition.
 **Play it:** https://swe-1-group-3.github.io/Monument_Capture/
 (redeployed automatically on every push to `main`; see "Deployment" below).
 
-**Team members:** read [CONTRIBUTING.md](CONTRIBUTING.md) before your first change (who owns what, branches and PRs, database migrations).
+**Final release:** tag `v1.0-final`, the build shown at the Final Demo.
+
+**Final slides:** https://docs.google.com/presentation/d/1U3VgNsuSc7IVi3zkIOUuW7P7bvJRr3IRwxlux2o7qtA/edit
+
+**Final report (design document and product backlog):** https://docs.google.com/document/d/1RhhmWJyM3lC4iVBkg2-jaDWadorvFJDCB-G1GpN6VMM/edit?usp=sharing
 
 ## Layout
 
@@ -16,7 +24,6 @@ for a fixed time; holding monuments is the win condition.
 |---|---|
 | `mobile/` | The app: Expo + React Native + TypeScript, built for the web. (Named `mobile/` for historical reasons.) |
 | `supabase/` | The database: migrations, tests, scripts. See [supabase/README.md](supabase/README.md). |
-| `backend/` | The original Spring Boot skeleton (health endpoint only). Not used by the Supabase build. |
 
 ## How it is put together
 
@@ -56,16 +63,17 @@ for a fixed time; holding monuments is the win condition.
   the database clock, ended-early holds stop at release, and the interface has
   an explicit refresh action.
 
-These features require the two pending migrations listed in
-[`supabase/README.md`](supabase/README.md) to be applied before the matching app
-commit is merged to `main` and deployed.
+Both features use the `approved_visit_report` and `hold_time_leaderboard`
+migrations, which are applied to the hosted project (see
+[`supabase/README.md`](supabase/README.md)).
 
 ## Running the app
 
 Needs Node.js 22.13+ (22.x), 24.3+ or 26+.
 
 ```bash
-cd mobile
+git clone --branch v1.0-final https://github.com/SWE-1-GROUP-3/Monument_Capture.git
+cd Monument_Capture/mobile
 cp .env.example .env     # already points at the MN Capture project
 npm ci
 npm run web
@@ -83,6 +91,14 @@ and camera need `localhost` or HTTPS.
 | `EXPO_PUBLIC_DEV_TOOLS` | `true` / `false` | Demo tools (fake location, fast-forward clock, reset) in Supabase mode. Always on in local mode. Keep `false` for public deploys. |
 
 Changing `.env` needs a restart of `npm run web`.
+
+### Testing every feature (demo mode)
+
+Testing moderator features on the hosted project needs a moderator account,
+which only the team can create. To test everything, switch to demo mode: set
+`EXPO_PUBLIC_BACKEND=local` in `mobile/.env`, restart `npm run web`, and tap a
+demo account on the login screen (password `demo123`; `mod@demo.test` is the
+moderator). Demo mode runs on seeded data in the browser and needs no keys.
 
 ### Accounts (Supabase mode)
 
@@ -184,3 +200,11 @@ For an offline UI-only check, launch with `EXPO_PUBLIC_BACKEND=local npm run web
 use demo accounts and simulated positions. This does not verify hosted RPCs.
 Database tests (`supabase/local/run_local.sh`) are destructive and must only run
 against a disposable local PostgreSQL/PostGIS/pgTAP database, never hosted Supabase.
+
+## AI-use disclosure
+
+Generative AI tools assisted the team with coding, debugging, code review, and
+drafting and polishing documentation, reports and slides. All design
+decisions, scope choices and acceptance criteria were made by the team
+members, and every result was reviewed, tested and approved by the team
+members before it was merged or submitted.
