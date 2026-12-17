@@ -31,17 +31,13 @@ with `rpc()` (added from Stage 1 on).
 | `20261118060000_release_hold.sql` | 2026-11-17 |
 | `20261201000000_competing_captures.sql` | 2026-12-01 |
 | `20261201010000_pending_counts.sql` | 2026-12-01 |
+| `20261201020000_approved_visit_report.sql` | 2026-12-01 |
+| `20261201030000_hold_time_leaderboard.sql` | 2026-12-01 |
 | `20261202000000_capture_submission_recovery.sql` | 2026-12-01 |
 
 Add a row here whenever you run a new migration against the hosted project.
 
-## Pending application
-
-Apply these in order before deploying the matching app changes, then move them
-to the applied table above with the date they were run:
-
-- `20261201020000_approved_visit_report.sql`
-- `20261201030000_hold_time_leaderboard.sql`
+All migrations on `main` are applied to the hosted project.
 
 ## Applying migrations to the hosted project
 
