@@ -8,7 +8,31 @@ for a fixed time; holding monuments is the win condition.
 **Play it:** https://swe-1-group-3.github.io/Monument_Capture/
 (redeployed automatically on every push to `main`; see "Deployment" below).
 
-**Team members:** read [CONTRIBUTING.md](CONTRIBUTING.md) before your first change (who owns what, branches and PRs, database migrations).
+**Final release:** [`v1.0-final`](https://github.com/SWE-1-GROUP-3/Monument_Capture/releases/tag/v1.0-final)
+
+**Final presentation:** [Google Slides](https://docs.google.com/presentation/d/1U3VgNsuSc7IVi3zkIOUuW7P7bvJRr3IRwxlux2o7qtA/edit?usp=sharing)
+
+## Project information
+
+| Item | Details |
+|---|---|
+| Group | Group 3 |
+| Course | Software Engineering I |
+| Section | I2 |
+| Project | Monument Capture |
+
+### Team members
+
+| Member | Primary contribution area |
+|---|---|
+| Aayush Prranav | Database foundation, photo storage, moderation and integration |
+| Bill Feng | Server-backed map and capture-submission recovery |
+| Wei-Li Lin | Authentication, account flows and player history |
+| Jason Parmar | Capture flow, deployment, reports and leaderboard |
+| Yuming Lin | Monument management, holds and competing-capture rules |
+
+Contributors should read [CONTRIBUTING.md](CONTRIBUTING.md) before making a
+change; it documents ownership, branches, pull requests and database migrations.
 
 ## Layout
 
@@ -18,7 +42,24 @@ for a fixed time; holding monuments is the win condition.
 | `supabase/` | The database: migrations, tests, scripts. See [supabase/README.md](supabase/README.md). |
 | `backend/` | The original Spring Boot skeleton (health endpoint only). Not used by the Supabase build. |
 
-## How it is put together
+## Architecture and design
+
+| Component | Responsibility |
+|---|---|
+| Expo/React Native Web client (`mobile/`) | Login, map, capture, photo, moderation, reports and player-history interfaces |
+| Supabase Auth | Player identity and sessions; new accounts start with the player role |
+| Supabase Storage | Private evidence-photo storage with type, size and ownership rules |
+| PostgreSQL/PostGIS (`supabase/migrations/`) | Monuments, captures, reviews, distance calculations, holds, reports and server time |
+| PostgreSQL RPC functions | The only application write path; validates identity, role, location and game state on the server |
+| GitHub Actions | Runs type checking and application/database tests, then deploys the web build to GitHub Pages |
+
+The browser calls Supabase Auth, read queries and narrowly scoped RPC functions.
+RPC functions apply the game rules transactionally in PostgreSQL; the client
+then refreshes server-derived map, queue, history and report views. The original
+Spring Boot health-check skeleton remains in `backend/` for project history but
+is not part of the final deployed runtime.
+
+Key design decisions:
 
 - **The browser can read, never write.** Tables are read-only to the client
   (grants + row-level security). Every change will go through a Postgres
@@ -34,16 +75,27 @@ for a fixed time; holding monuments is the win condition.
   the server check stops casual tampering, and presence is established by the
   moderator's photo review (and, later, the server-issued challenge).
 
-## Parts
+## Final product backlog and traceability
 
-| # | Part | Owner | Status |
+`Done` means the implementation and automated tests are in the final repository.
+Items whose hosted-database deployment still needs confirmation are identified
+separately rather than being represented as fully deployed.
+
+| Story / capability | Owner | Final status | Traceability |
 |---|---|---|---|
-| 0 | Database: schema, one-holder rule, row-level security, monument seed | Aayush | Done |
-| 1 | Real sign-up and login, profile created on sign-up | Iris | Done |
-| 2 | Map reads monuments and holds from the server, server clock | Bill | Done |
-| 3 | Start / cancel a capture on the server (distance, accuracy, moderator flags); deploy to GitHub Pages | Jason | Done |
-| 4 | Photos to Supabase Storage, submitting, moderator approve/reject and review queue | Aayush | Done |
-| 5 | Moderators manage monuments and can end a hold early | Yuming | Done |
+| Database schema, seed monuments, row-level security and one-holder constraint | Aayush | Done | [foundation commit](https://github.com/SWE-1-GROUP-3/Monument_Capture/commit/39d555b) |
+| US-01: real sign-up, login and automatic player profile | Wei-Li | Done | [PR #8](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/8) |
+| US-02: map reads monuments, holds and server time | Bill | Done | [PR #9](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/9) |
+| US-05: start/cancel capture with distance and accuracy checks | Jason | Done | [PR #10](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/10) |
+| US-06/US-09: evidence-photo upload and capture submission | Aayush, Bill | Done | [PR #11](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/11), [PR #15](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/15) |
+| US-14: moderator queue with approve/reject rules | Aayush, Yuming | Done | [PR #11](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/11), [PR #13](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/13) |
+| Monument management, availability, hold details and early release | Yuming | Done | [PR #12](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/12) |
+| Competing-capture rejection and pending counts | Yuming | Done | [PR #13](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/13) |
+| Capture recovery with fresh-GPS validation | Bill, Yuming | Done | [PR #15](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/15), [PR #17](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/17) |
+| US-20 approved-visit report and hold-time leaderboard | Jason | Code/tests done; hosted migrations need confirmation | [PR #14](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/14) |
+| Player history filters and rejection reasons | Wei-Li | Done | [PR #16](https://github.com/SWE-1-GROUP-3/Monument_Capture/pull/16) |
+| Server-issued location challenge / strong anti-spoofing | Unassigned | Not done; deferred | Documented limitation below |
+| Native App Store / Play Store release | Unassigned | Not done; web release only | Final deployment targets GitHub Pages |
 
 ## Sprint 5 reports
 
@@ -56,13 +108,43 @@ for a fixed time; holding monuments is the win condition.
   the database clock, ended-early holds stop at release, and the interface has
   an explicit refresh action.
 
-These features require the two pending migrations listed in
-[`supabase/README.md`](supabase/README.md) to be applied before the matching app
-commit is merged to `main` and deployed.
+The code and tests are in the final repository. The hosted status of the two
+corresponding migrations is recorded as pending in
+[`supabase/README.md`](supabase/README.md); confirm and record their application
+before treating these two features as production-ready.
 
-## Running the app
+## Reproducible setup
 
 Needs Node.js 22.13+ (22.x), 24.3+ or 26+.
+
+### Local demo from a clean clone
+
+The shortest reproducible path uses the bundled browser data and does not need
+Supabase, a database, secrets or an `.env` file:
+
+```bash
+git clone https://github.com/SWE-1-GROUP-3/Monument_Capture.git
+cd Monument_Capture/mobile
+npm ci
+npm run web
+```
+
+Open the address Expo prints (usually http://localhost:8081). Browser location
+and camera need `localhost` or HTTPS. The local demo is automatically selected
+when `EXPO_PUBLIC_BACKEND` is unset.
+
+All demo accounts use password **`demo123`**:
+
+| Account | Role |
+|---|---|
+| `alex@demo.test`, `sam@demo.test`, `priya@demo.test`, `demo@example.com` | Player |
+| `mod@demo.test` | Moderator |
+
+The bundled seed contains users, monuments, active and expired holds, capture
+history and a moderator queue. Profile → Demo tools → Reset demo data restores
+the initial state.
+
+### Run against the hosted Supabase project
 
 ```bash
 cd mobile
@@ -71,8 +153,7 @@ npm ci
 npm run web
 ```
 
-Open the address Expo prints (usually http://localhost:8081). Browser location
-and camera need `localhost` or HTTPS.
+On PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
 ### Backend switch (`mobile/.env`)
 
@@ -117,6 +198,15 @@ the repo, set **Root Directory** to `mobile`, and add these environment
 variables: `EXPO_PUBLIC_BACKEND=supabase`, `EXPO_PUBLIC_SUPABASE_URL`,
 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_DEV_TOOLS=false`.
 Vercel serves from the root, so `EXPO_BASE_URL` stays unset there.
+
+## AI-use disclosure
+
+The team used generative AI tools, including ChatGPT/OpenAI Codex, to audit the
+final repository against the assignment rubric and to assist with drafting and
+organizing this README. Team members reviewed, corrected and approved the
+resulting documentation and remain responsible for the submitted work. No
+private credentials or production secrets were intentionally provided to the
+AI tools or committed to this repository.
 
 ## Checks
 
